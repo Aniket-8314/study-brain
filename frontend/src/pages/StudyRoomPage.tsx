@@ -9,6 +9,22 @@ interface SavedLink {
 }
 
 const STORAGE_KEY = "study_brain_saved_links";
+const LAYOUT_KEY = "study_brain_room_layout";
+
+interface RoomLayout {
+  widthPct: number;
+  heightPx: number;
+}
+
+function loadLayout(): RoomLayout {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (raw) return JSON.parse(raw) as RoomLayout;
+  } catch {
+    // ignore
+  }
+  return { widthPct: 60, heightPx: 460 };
+}
 
 function loadSavedLinks(): SavedLink[] {
   try {
@@ -61,6 +77,15 @@ export default function StudyRoomPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [layout, setLayout] = useState<RoomLayout>(loadLayout);
+
+  function updateLayout(patch: Partial<RoomLayout>) {
+    setLayout((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
 
   function handleLoadUrl(e: FormEvent) {
     e.preventDefault();
@@ -196,9 +221,69 @@ export default function StudyRoomPage() {
         )}
       </section>
 
-      {/* Split Workspace: Embedded Viewer + Active Study Techniques */}
-      <div className="grid lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col">
+      {/* Size Controls + Split Workspace */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-slate-400">Screen Size:</span>
+          {[
+            { label: "50/50", widthPct: 50 },
+            { label: "65/35", widthPct: 65 },
+            { label: "80/20", widthPct: 80 },
+            { label: "Theater", widthPct: 100 },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => updateLayout({ widthPct: preset.widthPct })}
+              className={`px-2 py-0.5 rounded border ${
+                layout.widthPct === preset.widthPct
+                  ? "border-indigo-500 bg-indigo-600/30 text-indigo-200"
+                  : "border-slate-700 bg-slate-800 hover:bg-slate-700"
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2">
+            <span className="text-slate-400">Width {layout.widthPct}%</span>
+            <input
+              type="range"
+              min={35}
+              max={100}
+              step={5}
+              value={layout.widthPct}
+              onChange={(e) => updateLayout({ widthPct: Number(e.target.value) })}
+              className="w-24 accent-indigo-500"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="text-slate-400">Height {layout.heightPx}px</span>
+            <input
+              type="range"
+              min={300}
+              max={760}
+              step={20}
+              value={layout.heightPx}
+              onChange={(e) => updateLayout({ heightPx: Number(e.target.value) })}
+              className="w-24 accent-indigo-500"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div
+        className={`flex flex-col ${
+          layout.widthPct === 100 ? "" : "lg:flex-row"
+        } gap-4 items-start`}
+      >
+        <style>{`@media (min-width: 1024px) { #study-viewer-box { width: ${layout.widthPct}% !important; } }`}</style>
+        <div
+          id="study-viewer-box"
+          className="w-full rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col shrink-0"
+        >
           <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 flex justify-between">
             <span>Embedded Study Viewer</span>
             <span>If a site blocks embedding, use "Open Tab ↗"</span>
@@ -206,13 +291,14 @@ export default function StudyRoomPage() {
           <iframe
             src={activeUrl}
             title="Study Viewer"
-            className="w-full h-[460px] bg-black"
+            style={{ height: `${layout.heightPx}px` }}
+            className="w-full bg-black"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />
         </div>
 
-        <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col gap-3">
+        <div className="w-full flex-1 min-w-[260px] rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col gap-3">
           <h2 className="text-sm font-semibold text-slate-100">
             Active Study Pad (Recall + Flashcards + Log)
           </h2>
