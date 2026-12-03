@@ -55,3 +55,14 @@ class MistakeOut(BaseModel):
     item_id: int
     category: str | None = None
     note: str | None = None
+
+
+class StressTestIn(BaseModel):
+    problem_summary: str = Field(min_length=5)
+    constraints: str = "N <= 10^5"
+    language: str = Field(default="cpp", pattern="^(cpp|python)$")
+
+
+class StressTestOut(BaseModel):
+    generator_code: str
+    instructions: str

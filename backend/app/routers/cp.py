@@ -16,6 +16,8 @@ from app.schemas.cp import (
     MistakeIn,
     MistakeOut,
     ProblemOut,
+    StressTestIn,
+    StressTestOut,
     TopicWeaknessOut,
 )
 from app.services.codeforces import (
@@ -23,6 +25,7 @@ from app.services.codeforces import (
     sync_problemset,
     sync_user_submissions,
 )
+from app.services.llm import generate_json
 from app.services.recommender import find_similar_problems, recommend_next_problems
 from app.services.weakness import get_weak_topics
 
@@ -204,4 +207,53 @@ def tag_mistake(
         item_id=item_id,
         category=mistake.category,
         note=mistake.note,
+    )
+
+
+@router.get("/upsolve", response_model=list[ProblemOut])
+def get_upsolve_queue(
+    limit: int = Query(default=15, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> list[ProblemOut]:
+    """Return problems with failed attempts and zero OK submissions (upsolve queue)."""
+    solved_ids = set(
+        db.scalars(select(Attempt.item_id).where(Attempt.verdict == "OK").distinct())
+    )
+    rows = db.execute(
+        select(Item, Attempt.verdict)
+        .join(Attempt, Attempt.item_id == Item.id)
+        .where(Item.type == "problem", Attempt.verdict != "OK")
+        .order_by(Attempt.created_at.desc())
+        .limit(limit * 4)
+    ).all()
+
+    seen: set[int] = set()
+    queue: list[ProblemOut] = []
+    for item, verdict in rows:
+        if item.id in solved_ids or item.id in seen:
+            continue
+        seen.add(item.id)
+        queue.append(_problem_out(item, topic=verdict))
+        if len(queue) >= limit:
+            break
+    return queue
+
+
+@router.post("/stress-test", response_model=StressTestOut)
+def generate_stress_test(payload: StressTestIn) -> StressTestOut:
+    """Generate a random test-case generator and stress-test instructions."""
+    system = (
+        "You are a competitive programming coach. Return ONLY JSON with keys "
+        '"generator_code" (a clean, runnable random test generator in Python 3 for small N <= 20 edge-case stress testing) '
+        'and "instructions" (concise steps to diff brute vs optimal solution).'
+    )
+    prompt = (
+        f"Target solution language: {payload.language}\n"
+        f"Constraints: {payload.constraints}\n"
+        f"Problem summary: {payload.problem_summary}"
+    )
+    data = generate_json(prompt, system=system)
+    return StressTestOut(
+        generator_code=str(data.get("generator_code", "")),
+        instructions=str(data.get("instructions", "")),
     )

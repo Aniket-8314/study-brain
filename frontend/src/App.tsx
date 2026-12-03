@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch, getApiKey, setApiKey } from "./api/client";
+import PomodoroTimer from "./components/PomodoroTimer";
 import ChatPage from "./pages/ChatPage";
 import CPPage from "./pages/CPPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -66,7 +67,8 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PomodoroTimer />
           <input
             type="password"
             placeholder="API Key"

@@ -10,9 +10,13 @@ interface LocalMsg {
 }
 
 export default function ChatPage() {
+  const [mode, setMode] = useState<"coach" | "feynman">("coach");
   const [messages, setMessages] = useState<LocalMsg[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [feynmanConcept, setFeynmanConcept] = useState("");
+  const [feynmanExplanation, setFeynmanExplanation] = useState("");
+  const [feynmanReply, setFeynmanReply] = useState<{ feedback: string; citations: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -55,14 +59,59 @@ export default function ChatPage() {
     }
   }
 
+  async function handleFeynman(e: FormEvent) {
+    e.preventDefault();
+    if (!feynmanConcept.trim() || !feynmanExplanation.trim() || sending) return;
+    setError(null);
+    setSending(true);
+    try {
+      const res = await apiFetch<{ feedback: string; citations: string[] }>(
+        "/agent/feynman",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            concept: feynmanConcept.trim(),
+            explanation: feynmanExplanation.trim(),
+          }),
+        }
+      );
+      setFeynmanReply(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Feynman check failed");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col h-[72vh]">
-      <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between">
-        <h2 className="text-base font-semibold text-slate-100">
-          Study + CP Coach
-        </h2>
+      <div className="px-5 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMode("coach")}
+            className={`px-3 py-1 rounded-md text-xs font-medium ${
+              mode === "coach"
+                ? "bg-indigo-600 text-white"
+                : "bg-slate-800 text-slate-300"
+            }`}
+          >
+            Study + CP Coach
+          </button>
+          <button
+            onClick={() => setMode("feynman")}
+            className={`px-3 py-1 rounded-md text-xs font-medium ${
+              mode === "feynman"
+                ? "bg-indigo-600 text-white"
+                : "bg-slate-800 text-slate-300"
+            }`}
+          >
+            Feynman Tutor Mode
+          </button>
+        </div>
         <span className="text-xs text-slate-400">
-          Tools: notes RAG · weak topics · flashcards · sessions
+          {mode === "coach"
+            ? "Tools: notes RAG · weak topics · flashcards · sessions"
+            : "Explain a concept in your own words to find gaps"}
         </span>
       </div>
 
@@ -72,7 +121,46 @@ export default function ChatPage() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+      {mode === "feynman" ? (
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <form onSubmit={handleFeynman} className="space-y-3">
+            <input
+              type="text"
+              placeholder="Concept (e.g. RK4 Method, Backpropagation, Dijkstra)"
+              value={feynmanConcept}
+              onChange={(e) => setFeynmanConcept(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <textarea
+              rows={4}
+              placeholder="Explain it simply as if teaching a friend..."
+              value={feynmanExplanation}
+              onChange={(e) => setFeynmanExplanation(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <button
+              type="submit"
+              disabled={sending || !feynmanConcept.trim() || !feynmanExplanation.trim()}
+              className="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-medium text-white"
+            >
+              {sending ? "Evaluating..." : "Check My Understanding"}
+            </button>
+          </form>
+
+          {feynmanReply && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-2 text-sm text-slate-200">
+              <MarkdownMath content={feynmanReply.feedback} />
+              {feynmanReply.citations.length > 0 && (
+                <p className="text-xs text-slate-500">
+                  Checked against: {feynmanReply.citations.join(", ")}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
         {messages.length === 0 && (
           <p className="text-sm text-slate-400">
             Ask anything: "What are my weakest CP topics?", "Quiz me from my ML notes", or "Set my daily study goal to 120 minutes".
@@ -140,6 +228,8 @@ export default function ChatPage() {
           {sending ? "Thinking..." : "Send"}
         </button>
       </form>
+        </>
+      )}
     </div>
   );
 }
