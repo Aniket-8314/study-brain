@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 from app.models.core import Item
 from app.services.embeddings import embed
 
-_WHITESPACE_RE = re.compile(r"\s+")
+_HSPACE_RE = re.compile(r"[ \t\r\f\v]+")
+_MULTI_NL_RE = re.compile(r"\n{3,}")
 _UNPRINTABLE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd\ue000-\uf8ff]+")
+_TOKEN_RE = re.compile(r"\S+\n?")
 _LIGATURES = str.maketrans(
     {
         "\ufb00": "ff",
@@ -36,7 +38,7 @@ _LIGATURES = str.maketrans(
         "\u0be8": "_2",
         "\u0be9": "_3",
         "\u0bea": "_4",
-        "\u0beb": "5",
+        "\u0beb": "x",
         "\u0bee": "8",
         "\u0bb8": "_s",
         "\u0bbf": "-",
@@ -48,11 +50,14 @@ _LIGATURES = str.maketrans(
 
 
 def clean_pdf_text(raw: str) -> str:
-    """Normalize math Unicode, ligatures, PDF glyph boxes, and whitespace."""
+    """Normalize math Unicode, ligatures, PDF glyph boxes, and preserve line breaks."""
     text = unicodedata.normalize("NFKC", raw)
     text = text.translate(_LIGATURES)
+    text = text.replace(",_", ",")
     text = _UNPRINTABLE_RE.sub(" ", text)
-    return _WHITESPACE_RE.sub(" ", text).strip()
+    lines = [_HSPACE_RE.sub(" ", ln).strip() for ln in text.splitlines()]
+    joined = "\n".join(ln for ln in lines if ln)
+    return _MULTI_NL_RE.sub("\n\n", joined).strip()
 
 
 @dataclass(frozen=True)
@@ -89,14 +94,15 @@ def chunk_pages(
     chunks: list[Chunk] = []
 
     for page_num, text in pages:
-        words = text.split()
+        words = _TOKEN_RE.findall(text)
         if not words:
             continue
         chunk_idx = 0
         for start in range(0, len(words), step):
             window = words[start : start + chunk_size]
+            chunk_text = " ".join(window).replace("\n ", "\n").strip()
             chunks.append(
-                Chunk(page=page_num, chunk_index=chunk_idx, text=" ".join(window))
+                Chunk(page=page_num, chunk_index=chunk_idx, text=chunk_text)
             )
             chunk_idx += 1
             if start + chunk_size >= len(words):

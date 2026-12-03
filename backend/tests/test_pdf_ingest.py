@@ -9,8 +9,8 @@ def test_clean_pdf_text_strips_boxes_and_fixes_ligatures():
 
 
 def test_clean_pdf_text_normalizes_math_unicode_and_cmap():
-    raw = "\U0001d458\u0be6 \U0001d465\u0b35 \U0001d466\u11f1 = \u0d6b\U0001d461 + 1\u0d6f \u2044 6"
-    assert clean_pdf_text(raw) == "k_s x_1 y' = (t + 1) / 6"
+    raw = "\U0001d458\u0be6 \U0001d465\u0b35 \U0001d466\u11f1 = \u0d6b\U0001d461 + 1\u0d6f \u2044 6\n\U0001d452.8\u0beb"
+    assert clean_pdf_text(raw) == "k_s x_1 y' = (t + 1) / 6\ne.8x"
 
 
 def test_chunk_pages_single_page_with_overlap():

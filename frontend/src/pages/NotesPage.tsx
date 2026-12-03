@@ -291,7 +291,7 @@ export default function NotesPage() {
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-60 overflow-y-auto pr-2 text-sm text-slate-200 leading-relaxed">
+                  <div className="max-h-64 overflow-y-auto pr-2 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
                     {c.content}
                   </div>
                 </div>
