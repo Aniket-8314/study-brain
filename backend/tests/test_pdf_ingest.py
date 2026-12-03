@@ -1,0 +1,38 @@
+import pytest
+
+from app.services.pdf_ingest import chunk_pages
+
+
+def test_chunk_pages_single_page_with_overlap():
+    words = [f"w{i}" for i in range(12)]
+    chunks = chunk_pages([(1, " ".join(words))], chunk_size=5, overlap=2)
+
+    assert len(chunks) == 4
+    assert chunks[0].page == 1
+    assert chunks[0].chunk_index == 0
+    assert chunks[0].text == "w0 w1 w2 w3 w4"
+    # step = 5 - 2 = 3 -> starts at index 3
+    assert chunks[1].text == "w3 w4 w5 w6 w7"
+    # starts at index 6
+    assert chunks[2].text == "w6 w7 w8 w9 w10"
+    # starts at index 9 -> remaining tail
+    assert chunks[3].text == "w9 w10 w11"
+
+
+def test_chunk_pages_preserves_page_numbers():
+    pages = [(1, "alpha beta"), (3, "gamma delta epsilon")]
+    chunks = chunk_pages(pages, chunk_size=10, overlap=2)
+
+    assert [(c.page, c.chunk_index, c.text) for c in chunks] == [
+        (1, 0, "alpha beta"),
+        (3, 0, "gamma delta epsilon"),
+    ]
+
+
+def test_chunk_pages_validates_bounds():
+    with pytest.raises(ValueError):
+        chunk_pages([(1, "hello")], chunk_size=0, overlap=0)
+    with pytest.raises(ValueError):
+        chunk_pages([(1, "hello")], chunk_size=5, overlap=5)
+    with pytest.raises(ValueError):
+        chunk_pages([(1, "hello")], chunk_size=5, overlap=-1)

@@ -1,0 +1,98 @@
+import { useEffect, useState } from "react";
+import { apiFetch, getApiKey, setApiKey } from "./api/client";
+import NotesPage from "./pages/NotesPage";
+import ReviewPage from "./pages/ReviewPage";
+
+type Page = "Dashboard" | "Review" | "Notes" | "CP" | "Chat" | "Journal";
+
+const PAGES: Page[] = ["Dashboard", "Review", "Notes", "CP", "Chat", "Journal"];
+
+export default function App() {
+  const [page, setPage] = useState<Page>("Dashboard");
+  const [backendOk, setBackendOk] = useState<boolean | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState(getApiKey());
+
+  useEffect(() => {
+    apiFetch<{ status: string }>("/health")
+      .then((d) => setBackendOk(d.status === "ok"))
+      .catch(() => setBackendOk(false));
+  }, []);
+
+  const saveKey = () => {
+    setApiKey(apiKeyInput.trim());
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <header className="border-b border-slate-800 bg-slate-900/70 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="text-lg font-semibold tracking-tight text-indigo-400">
+            Study + CP Brain
+          </span>
+          <span
+            className={`text-xs px-2 py-0.5 rounded-full border ${
+              backendOk === true
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                : backendOk === false
+                ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                : "border-slate-700 bg-slate-800 text-slate-400"
+            }`}
+          >
+            {backendOk === true
+              ? "API online"
+              : backendOk === false
+              ? "API offline"
+              : "Checking API..."}
+          </span>
+        </div>
+
+        <nav className="flex flex-wrap gap-1">
+          {PAGES.map((p) => (
+            <button
+              key={p}
+              onClick={() => setPage(p)}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                page === p
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-300 hover:bg-slate-800"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="password"
+            placeholder="API Key"
+            value={apiKeyInput}
+            onChange={(e) => setApiKeyInput(e.target.value)}
+            className="px-2.5 py-1 text-xs rounded bg-slate-800 border border-slate-700 text-slate-200 w-36 focus:outline-none focus:border-indigo-500"
+          />
+          <button
+            onClick={saveKey}
+            className="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
+          >
+            Save
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto p-6">
+        {page === "Notes" ? (
+          <NotesPage />
+        ) : page === "Review" ? (
+          <ReviewPage />
+        ) : (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-6">
+            <h1 className="text-xl font-semibold text-slate-100 mb-2">{page}</h1>
+            <p className="text-sm text-slate-400">
+              Coming in Phase 2/3. Use Notes and Review today!
+            </p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
