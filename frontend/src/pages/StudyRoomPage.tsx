@@ -10,6 +10,28 @@ interface SavedLink {
 
 const STORAGE_KEY = "study_brain_saved_links";
 const LAYOUT_KEY = "study_brain_room_layout";
+const TABS_KEY = "study_brain_room_tabs";
+
+interface StudyTab {
+  id: string;
+  title: string;
+  url: string;
+}
+
+const DEFAULT_URL = "https://www.youtube.com/watch?v=aircAruvnKk";
+
+function loadTabs(): StudyTab[] {
+  try {
+    const raw = localStorage.getItem(TABS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as StudyTab[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return [{ id: "tab-1", title: "Neural Networks", url: DEFAULT_URL }];
+}
 
 interface RoomLayout {
   widthPct: number;
@@ -59,18 +81,16 @@ function toEmbedUrl(rawUrl: string): string {
 }
 
 export default function StudyRoomPage() {
-  const [urlInput, setUrlInput] = useState(
-    "https://www.youtube.com/watch?v=aircAruvnKk"
-  );
-  const [activeUrl, setActiveUrl] = useState(
-    toEmbedUrl("https://www.youtube.com/watch?v=aircAruvnKk")
-  );
-  const [rawOpenUrl, setRawOpenUrl] = useState(
-    "https://www.youtube.com/watch?v=aircAruvnKk"
-  );
+  const [tabs, setTabs] = useState<StudyTab[]>(loadTabs);
+  const [activeTabId, setActiveTabId] = useState<string>(() => loadTabs()[0].id);
+
+  const currentTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  const [urlInput, setUrlInput] = useState(currentTab.url);
+  const activeUrl = toEmbedUrl(currentTab.url);
+  const rawOpenUrl = currentTab.url;
   const [savedLinks, setSavedLinks] = useState<SavedLink[]>(loadSavedLinks);
 
-  const [topic, setTopic] = useState("Neural Networks");
+  const [topic, setTopic] = useState(currentTab.title);
   const [notes, setNotes] = useState("");
   const [minutes, setMinutes] = useState(25);
   const [feynmanFeedback, setFeynmanFeedback] = useState<string | null>(null);
@@ -87,11 +107,43 @@ export default function StudyRoomPage() {
     });
   }
 
+  function persistTabs(next: StudyTab[]) {
+    setTabs(next);
+    localStorage.setItem(TABS_KEY, JSON.stringify(next));
+  }
+
+  function selectTab(tab: StudyTab) {
+    setActiveTabId(tab.id);
+    setUrlInput(tab.url);
+    setTopic(tab.title);
+  }
+
+  function addTab(url = DEFAULT_URL, title = "New Study Tab") {
+    const id = `tab-${Date.now()}`;
+    const created: StudyTab = { id, title, url };
+    persistTabs([...tabs, created]);
+    selectTab(created);
+  }
+
+  function closeTab(id: string) {
+    if (tabs.length <= 1) return;
+    const next = tabs.filter((t) => t.id !== id);
+    persistTabs(next);
+    if (activeTabId === id) {
+      selectTab(next[next.length - 1]);
+    }
+  }
+
   function handleLoadUrl(e: FormEvent) {
     e.preventDefault();
-    if (!urlInput.trim()) return;
-    setRawOpenUrl(urlInput.trim());
-    setActiveUrl(toEmbedUrl(urlInput));
+    const cleaned = urlInput.trim();
+    if (!cleaned) return;
+    const next = tabs.map((t) =>
+      t.id === currentTab.id
+        ? { ...t, url: cleaned, title: topic.trim() || t.title }
+        : t
+    );
+    persistTabs(next);
   }
 
   function handleSaveBookmark() {
@@ -168,8 +220,46 @@ export default function StudyRoomPage() {
 
   return (
     <div className="space-y-4">
-      {/* URL Bar & Bookmarks */}
+      {/* Tab Strip + URL Bar & Bookmarks */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 pb-2.5">
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-t-md text-xs border ${
+                tab.id === currentTab.id
+                  ? "border-indigo-500/60 bg-slate-800 text-indigo-200"
+                  : "border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => selectTab(tab)}
+                className="max-w-36 truncate font-medium"
+              >
+                {tab.title}
+              </button>
+              {tabs.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => closeTab(tab.id)}
+                  className="text-slate-500 hover:text-rose-400 ml-1"
+                  title="Close tab"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => addTab()}
+            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200"
+          >
+            + Tab
+          </button>
+        </div>
+
         <form onSubmit={handleLoadUrl} className="flex flex-wrap gap-2">
           <input
             type="text"
@@ -207,9 +297,11 @@ export default function StudyRoomPage() {
               <button
                 key={l.url}
                 onClick={() => {
+                  const next = tabs.map((t) =>
+                    t.id === currentTab.id ? { ...t, url: l.url, title: l.title } : t
+                  );
+                  persistTabs(next);
                   setUrlInput(l.url);
-                  setRawOpenUrl(l.url);
-                  setActiveUrl(toEmbedUrl(l.url));
                   setTopic(l.title);
                 }}
                 className="px-2.5 py-1 rounded-full bg-slate-800/80 hover:bg-slate-700 text-xs text-slate-300"
