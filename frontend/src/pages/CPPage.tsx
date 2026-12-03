@@ -28,6 +28,13 @@ export default function CPPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
+  const [lcUsername, setLcUsername] = useState("");
+  const [lcSyncing, setLcSyncing] = useState(false);
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualTags, setManualTags] = useState("dp, array");
+  const [manualDiff, setManualDiff] = useState(1400);
+  const [manualVerdict, setManualVerdict] = useState("OK");
+
   const [weaknessData, setWeaknessData] = useState<CPWeaknessOut | null>(null);
   const [recommended, setRecommended] = useState<CPProblem[]>([]);
   const [failures, setFailures] = useState<CPProblem[]>([]);
@@ -90,6 +97,58 @@ export default function CPPage() {
       setError(err instanceof Error ? err.message : "Sync failed");
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function handleLeetCodeSync(e: FormEvent) {
+    e.preventDefault();
+    if (!lcUsername.trim()) return;
+    setError(null);
+    setSyncMsg(null);
+    setLcSyncing(true);
+    try {
+      const res = await apiFetch<{ username: string; submissions_added: number }>(
+        "/cp/leetcode/sync",
+        {
+          method: "POST",
+          body: JSON.stringify({ username: lcUsername.trim(), limit: 15 }),
+        }
+      );
+      setSyncMsg(
+        `LeetCode (${res.username}): +${res.submissions_added} accepted submission(s) synced.`
+      );
+      await loadCPData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "LeetCode sync failed");
+    } finally {
+      setLcSyncing(false);
+    }
+  }
+
+  async function handleManualLog(e: FormEvent) {
+    e.preventDefault();
+    if (!manualTitle.trim()) return;
+    setError(null);
+    setSyncMsg(null);
+    try {
+      await apiFetch("/cp/manual", {
+        method: "POST",
+        body: JSON.stringify({
+          title: manualTitle.trim(),
+          source: "leetcode",
+          difficulty: manualDiff,
+          tags: manualTags
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean),
+          verdict: manualVerdict,
+        }),
+      });
+      setSyncMsg(`Logged "${manualTitle.trim()}" (${manualVerdict}).`);
+      setManualTitle("");
+      await loadCPData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Manual log failed");
     }
   }
 
@@ -197,6 +256,74 @@ export default function CPPage() {
           </form>
         </div>
         {syncMsg && <p className="mt-3 text-sm text-emerald-400">{syncMsg}</p>}
+
+        {/* LeetCode Sync + Manual Log */}
+        <div className="mt-4 pt-4 border-t border-slate-800 grid md:grid-cols-2 gap-4">
+          <form onSubmit={handleLeetCodeSync} className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-amber-300 w-full">
+              LeetCode Sync (recent AC via GraphQL)
+            </span>
+            <input
+              type="text"
+              value={lcUsername}
+              onChange={(e) => setLcUsername(e.target.value)}
+              placeholder="LeetCode username"
+              className="flex-1 min-w-36 px-3 py-1.5 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <button
+              type="submit"
+              disabled={lcSyncing || !lcUsername.trim()}
+              className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              {lcSyncing ? "Syncing..." : "Sync LeetCode"}
+            </button>
+          </form>
+
+          <form onSubmit={handleManualLog} className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-300 w-full">
+              Manual Problem Log (works for any WA/TLE/AC)
+            </span>
+            <input
+              type="text"
+              value={manualTitle}
+              onChange={(e) => setManualTitle(e.target.value)}
+              placeholder="Title (e.g. Two Sum)"
+              className="flex-1 min-w-32 px-2.5 py-1.5 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <input
+              type="text"
+              value={manualTags}
+              onChange={(e) => setManualTags(e.target.value)}
+              placeholder="tags"
+              className="w-28 px-2.5 py-1.5 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <select
+              value={manualDiff}
+              onChange={(e) => setManualDiff(Number(e.target.value))}
+              className="px-2 py-1.5 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            >
+              <option value={1000}>Easy</option>
+              <option value={1400}>Medium</option>
+              <option value={1800}>Hard</option>
+            </select>
+            <select
+              value={manualVerdict}
+              onChange={(e) => setManualVerdict(e.target.value)}
+              className="px-2 py-1.5 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            >
+              <option value="OK">OK</option>
+              <option value="WA">WA</option>
+              <option value="TLE">TLE</option>
+            </select>
+            <button
+              type="submit"
+              disabled={!manualTitle.trim()}
+              className="px-3 py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white"
+            >
+              Log
+            </button>
+          </form>
+        </div>
       </section>
 
       {/* Weakness Heatmap */}

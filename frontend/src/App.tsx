@@ -7,10 +7,26 @@ import DashboardPage from "./pages/DashboardPage";
 import JournalPage from "./pages/JournalPage";
 import NotesPage from "./pages/NotesPage";
 import ReviewPage from "./pages/ReviewPage";
+import StudyRoomPage from "./pages/StudyRoomPage";
 
-type Page = "Dashboard" | "Review" | "Notes" | "CP" | "Chat" | "Journal";
+type Page =
+  | "Dashboard"
+  | "Review"
+  | "Notes"
+  | "CP"
+  | "Study Room"
+  | "Chat"
+  | "Journal";
 
-const PAGES: Page[] = ["Dashboard", "Review", "Notes", "CP", "Chat", "Journal"];
+const PAGES: Page[] = [
+  "Dashboard",
+  "Review",
+  "Notes",
+  "CP",
+  "Study Room",
+  "Chat",
+  "Journal",
+];
 
 export default function App() {
   const [page, setPage] = useState<Page>("Dashboard");
@@ -94,6 +110,8 @@ export default function App() {
           <ReviewPage />
         ) : page === "CP" ? (
           <CPPage />
+        ) : page === "Study Room" ? (
+          <StudyRoomPage />
         ) : page === "Chat" ? (
           <ChatPage />
         ) : (

@@ -66,3 +66,22 @@ class StressTestIn(BaseModel):
 class StressTestOut(BaseModel):
     generator_code: str
     instructions: str
+
+
+class LeetCodeSyncIn(BaseModel):
+    username: str = Field(min_length=1)
+    limit: int = Field(default=15, ge=1, le=30)
+
+
+class LeetCodeSyncOut(BaseModel):
+    username: str
+    submissions_added: int
+
+
+class ManualProblemIn(BaseModel):
+    title: str = Field(min_length=1)
+    slug: str | None = None
+    source: str = "leetcode"
+    difficulty: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    verdict: str = "OK"

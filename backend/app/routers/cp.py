@@ -13,6 +13,9 @@ from app.schemas.cp import (
     CPSyncOut,
     CPWeaknessOut,
     HeatmapRow,
+    LeetCodeSyncIn,
+    LeetCodeSyncOut,
+    ManualProblemIn,
     MistakeIn,
     MistakeOut,
     ProblemOut,
@@ -24,6 +27,12 @@ from app.services.codeforces import (
     problem_url,
     sync_problemset,
     sync_user_submissions,
+)
+from app.services.leetcode import (
+    LeetCodeError,
+    leetcode_url,
+    log_manual_problem,
+    sync_leetcode_submissions,
 )
 from app.services.llm import generate_json
 from app.services.recommender import find_similar_problems, recommend_next_problems
@@ -47,12 +56,13 @@ def _problem_out(
     item: Item, *, topic: str | None = None, score: float | None = None
 ) -> ProblemOut:
     ext = item.external_id or ""
+    url = leetcode_url(ext) if item.source == "leetcode" else problem_url(ext)
     return ProblemOut(
         id=item.id,
         external_id=item.external_id,
         title=item.title,
         difficulty=item.difficulty,
-        url=problem_url(ext),
+        url=url,
         topic=topic,
         score=score,
     )
@@ -257,3 +267,36 @@ def generate_stress_test(payload: StressTestIn) -> StressTestOut:
         generator_code=str(data.get("generator_code", "")),
         instructions=str(data.get("instructions", "")),
     )
+
+
+@router.post("/leetcode/sync", response_model=LeetCodeSyncOut)
+def sync_leetcode(
+    payload: LeetCodeSyncIn,
+    db: Session = Depends(get_db),
+) -> LeetCodeSyncOut:
+    """Sync recent accepted LeetCode submissions via unofficial GraphQL."""
+    try:
+        res = sync_leetcode_submissions(
+            db, username=payload.username.strip(), limit=payload.limit
+        )
+        return LeetCodeSyncOut(**res)
+    except LeetCodeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post("/manual", response_model=ProblemOut)
+def log_manual(
+    payload: ManualProblemIn,
+    db: Session = Depends(get_db),
+) -> ProblemOut:
+    """Manually log any LeetCode or CP problem attempt (zero-risk fallback)."""
+    item = log_manual_problem(
+        db,
+        title=payload.title,
+        slug=payload.slug,
+        source=payload.source,
+        difficulty=payload.difficulty,
+        tags=payload.tags,
+        verdict=payload.verdict,
+    )
+    return _problem_out(item, topic=payload.verdict)

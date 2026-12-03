@@ -1,0 +1,290 @@
+import { FormEvent, useState } from "react";
+import { apiFetch } from "../api/client";
+import type { Flashcard } from "../api/types";
+import MarkdownMath from "../components/MarkdownMath";
+
+interface SavedLink {
+  title: string;
+  url: string;
+}
+
+const STORAGE_KEY = "study_brain_saved_links";
+
+function loadSavedLinks(): SavedLink[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as SavedLink[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function toEmbedUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+    if (u.hostname.includes("youtube.com")) {
+      const v = u.searchParams.get("v");
+      if (v) return `https://www.youtube.com/embed/${v}`;
+      if (u.pathname.startsWith("/shorts/")) {
+        const id = u.pathname.split("/shorts/")[1]?.split("/")[0];
+        if (id) return `https://www.youtube.com/embed/${id}`;
+      }
+    }
+    if (u.hostname === "youtu.be") {
+      const id = u.pathname.replace("/", "");
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+    return u.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+export default function StudyRoomPage() {
+  const [urlInput, setUrlInput] = useState(
+    "https://www.youtube.com/watch?v=aircAruvnKk"
+  );
+  const [activeUrl, setActiveUrl] = useState(
+    toEmbedUrl("https://www.youtube.com/watch?v=aircAruvnKk")
+  );
+  const [rawOpenUrl, setRawOpenUrl] = useState(
+    "https://www.youtube.com/watch?v=aircAruvnKk"
+  );
+  const [savedLinks, setSavedLinks] = useState<SavedLink[]>(loadSavedLinks);
+
+  const [topic, setTopic] = useState("Neural Networks");
+  const [notes, setNotes] = useState("");
+  const [minutes, setMinutes] = useState(25);
+  const [feynmanFeedback, setFeynmanFeedback] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleLoadUrl(e: FormEvent) {
+    e.preventDefault();
+    if (!urlInput.trim()) return;
+    setRawOpenUrl(urlInput.trim());
+    setActiveUrl(toEmbedUrl(urlInput));
+  }
+
+  function handleSaveBookmark() {
+    if (!urlInput.trim()) return;
+    const next = [
+      { title: topic.trim() || urlInput.trim(), url: urlInput.trim() },
+      ...savedLinks.filter((l) => l.url !== urlInput.trim()),
+    ].slice(0, 8);
+    setSavedLinks(next);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    setNotice("Saved link to bookmarks.");
+  }
+
+  async function handleMakeFlashcards() {
+    if (!notes.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const cards = await apiFetch<Flashcard[]>("/flashcards/generate", {
+        method: "POST",
+        body: JSON.stringify({ text: notes.trim(), count: 3 }),
+      });
+      setNotice(`Created ${cards.length} flashcards in Review!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate flashcards");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleFeynmanCheck() {
+    if (!notes.trim()) return;
+    setBusy(true);
+    setError(null);
+    setFeynmanFeedback(null);
+    try {
+      const res = await apiFetch<{ feedback: string }>("/agent/feynman", {
+        method: "POST",
+        body: JSON.stringify({
+          concept: topic.trim() || "Current Study Topic",
+          explanation: notes.trim(),
+        }),
+      });
+      setFeynmanFeedback(res.feedback);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Feynman check failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLogSession() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/sessions", {
+        method: "POST",
+        body: JSON.stringify({
+          topic_name: topic.trim() || "Study Room",
+          domain: "college",
+          minutes,
+          reflection: notes.trim().slice(0, 240) || `Studied ${rawOpenUrl}`,
+        }),
+      });
+      setNotice(`Logged ${minutes} min for "${topic.trim() || "Study Room"}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Session log failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* URL Bar & Bookmarks */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+        <form onSubmit={handleLoadUrl} className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            placeholder="Paste any YouTube or website URL..."
+            className="flex-1 min-w-60 px-3 py-1.5 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+          />
+          <button
+            type="submit"
+            className="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white"
+          >
+            Load
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveBookmark}
+            className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200"
+          >
+            Bookmark
+          </button>
+          <a
+            href={rawOpenUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-indigo-300 flex items-center"
+          >
+            Open Tab ↗
+          </a>
+        </form>
+
+        {savedLinks.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {savedLinks.map((l) => (
+              <button
+                key={l.url}
+                onClick={() => {
+                  setUrlInput(l.url);
+                  setRawOpenUrl(l.url);
+                  setActiveUrl(toEmbedUrl(l.url));
+                  setTopic(l.title);
+                }}
+                className="px-2.5 py-1 rounded-full bg-slate-800/80 hover:bg-slate-700 text-xs text-slate-300"
+              >
+                {l.title}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Split Workspace: Embedded Viewer + Active Study Techniques */}
+      <div className="grid lg:grid-cols-5 gap-4">
+        <div className="lg:col-span-3 rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col">
+          <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 flex justify-between">
+            <span>Embedded Study Viewer</span>
+            <span>If a site blocks embedding, use "Open Tab ↗"</span>
+          </div>
+          <iframe
+            src={activeUrl}
+            title="Study Viewer"
+            className="w-full h-[460px] bg-black"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+
+        <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col gap-3">
+          <h2 className="text-sm font-semibold text-slate-100">
+            Active Study Pad (Recall + Flashcards + Log)
+          </h2>
+
+          {error && (
+            <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+              {notice}
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="Topic / Concept"
+              className="flex-1 px-2.5 py-1.5 text-xs rounded bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <input
+              type="number"
+              min={1}
+              max={300}
+              value={minutes}
+              onChange={(e) => setMinutes(Number(e.target.value))}
+              className="w-16 px-2 py-1.5 text-xs rounded bg-slate-800 border border-slate-700 text-slate-100"
+            />
+          </div>
+
+          <textarea
+            rows={8}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Write what you learned in your own words (active recall), or paste key points from the video/article..."
+            className="w-full px-3 py-2 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100 leading-relaxed"
+          />
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleMakeFlashcards}
+              disabled={busy || !notes.trim()}
+              className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              Notes → Flashcards
+            </button>
+            <button
+              onClick={handleFeynmanCheck}
+              disabled={busy || !notes.trim()}
+              className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              Feynman Check
+            </button>
+            <button
+              onClick={handleLogSession}
+              disabled={busy}
+              className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              Log {minutes}m
+            </button>
+          </div>
+
+          {feynmanFeedback && (
+            <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-200">
+              <MarkdownMath content={feynmanFeedback} />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
