@@ -1,0 +1,147 @@
+import { useEffect, useState } from "react";
+import { apiFetch } from "../api/client";
+import type { DashboardOut } from "../api/types";
+
+interface DashboardPageProps {
+  onNavigate: (page: "Review" | "CP" | "Notes") => void;
+}
+
+export default function DashboardPage({ onNavigate }: DashboardPageProps) {
+  const [data, setData] = useState<DashboardOut | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiFetch<DashboardOut>("/dashboard")
+      .then(setData)
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "Failed to load dashboard")
+      );
+  }, []);
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        {error}
+      </div>
+    );
+  }
+
+  if (!data) {
+    return <p className="text-sm text-slate-400">Loading dashboard...</p>;
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Cards */}
+      <div className="grid sm:grid-cols-3 gap-4">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+          <div className="text-xs text-slate-400">Due Flashcards</div>
+          <div className="mt-1 text-3xl font-bold text-indigo-400">
+            {data.due_flashcards}
+          </div>
+          <button
+            onClick={() => onNavigate("Review")}
+            className="mt-2 text-xs text-indigo-300 hover:underline"
+          >
+            Start review →
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+          <div className="text-xs text-slate-400">Active Streak</div>
+          <div className="mt-1 text-3xl font-bold text-emerald-400">
+            {data.streak_days}d
+          </div>
+          <div className="mt-2 text-xs text-slate-500">
+            Reviews + CP + Study sessions
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+          <div className="text-xs text-slate-400">Codeforces Rating</div>
+          <div className="mt-1 text-3xl font-bold text-amber-400">
+            {data.cf_rating}
+          </div>
+          <button
+            onClick={() => onNavigate("CP")}
+            className="mt-2 text-xs text-amber-300 hover:underline"
+          >
+            Open CP Brain →
+          </button>
+        </div>
+      </div>
+
+      {/* Today's Plan + Weak Topics */}
+      <div className="grid md:grid-cols-2 gap-6">
+        <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+          <h2 className="text-base font-semibold text-slate-100 mb-3">
+            Today's Study Plan
+          </h2>
+          <div className="space-y-3">
+            {data.today_plan.map((block, i) => {
+              const target =
+                block.kind === "flashcards"
+                  ? "Review"
+                  : block.kind === "cp"
+                  ? "CP"
+                  : "Notes";
+              return (
+                <div
+                  key={i}
+                  onClick={() => onNavigate(target)}
+                  className="cursor-pointer rounded-lg border border-slate-800 bg-slate-950/60 p-3.5 hover:border-indigo-500/50 transition"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-100">
+                      {block.title}
+                    </span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 shrink-0">
+                      {block.minutes} min
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">{block.detail}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+          <h2 className="text-base font-semibold text-slate-100 mb-3">
+            Top Weak CP Topics
+          </h2>
+          {data.weak_topics.length > 0 ? (
+            <div className="space-y-3">
+              {data.weak_topics.map((t) => (
+                <div key={t.topic_name} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-200">{t.topic_name}</span>
+                    <span className="text-slate-400 font-mono">
+                      {(t.weakness * 100).toFixed(0)}% ({t.attempts} tries)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        t.weakness >= 0.65
+                          ? "bg-rose-500"
+                          : t.weakness >= 0.45
+                          ? "bg-amber-500"
+                          : "bg-emerald-500"
+                      }`}
+                      style={{ width: `${Math.min(100, t.weakness * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">
+              Sync Codeforces on the CP tab to see your weak topics.
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

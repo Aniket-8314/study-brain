@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { apiFetch, getApiKey, setApiKey } from "./api/client";
+import ChatPage from "./pages/ChatPage";
 import CPPage from "./pages/CPPage";
+import DashboardPage from "./pages/DashboardPage";
+import JournalPage from "./pages/JournalPage";
 import NotesPage from "./pages/NotesPage";
 import ReviewPage from "./pages/ReviewPage";
 
@@ -81,19 +84,18 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto p-6">
-        {page === "Notes" ? (
+        {page === "Dashboard" ? (
+          <DashboardPage onNavigate={(p) => setPage(p)} />
+        ) : page === "Notes" ? (
           <NotesPage />
         ) : page === "Review" ? (
           <ReviewPage />
         ) : page === "CP" ? (
           <CPPage />
+        ) : page === "Chat" ? (
+          <ChatPage />
         ) : (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-6">
-            <h1 className="text-xl font-semibold text-slate-100 mb-2">{page}</h1>
-            <p className="text-sm text-slate-400">
-              Coming in Phase 3 (Agent + Daily Planner + Bug Journal).
-            </p>
-          </div>
+          <JournalPage />
         )}
       </main>
     </div>

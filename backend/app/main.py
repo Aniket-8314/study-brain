@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import cp, flashcards, notes
+from app.routers import agent, bugs, cp, dashboard, flashcards, notes, sessions
 
 app = FastAPI(
     title="Study + CP Brain",
@@ -20,6 +20,10 @@ app.add_middleware(
 app.include_router(notes.router)
 app.include_router(flashcards.router)
 app.include_router(cp.router)
+app.include_router(sessions.router)
+app.include_router(bugs.router)
+app.include_router(dashboard.router)
+app.include_router(agent.router)
 
 
 @app.get("/health")

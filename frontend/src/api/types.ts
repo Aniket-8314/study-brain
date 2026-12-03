@@ -76,3 +76,58 @@ export interface CPProblem {
   score: number | null;
 }
 
+export interface PlanBlock {
+  kind: "flashcards" | "cp" | "study";
+  title: string;
+  minutes: number;
+  detail: string;
+}
+
+export interface DashboardOut {
+  due_flashcards: number;
+  streak_days: number;
+  cf_rating: number;
+  weak_topics: { topic_name: string; weakness: number; attempts: number }[];
+  today_plan: PlanBlock[];
+}
+
+export interface ToolCallTrace {
+  tool: string;
+  args: Record<string, unknown>;
+  result: Record<string, unknown>;
+}
+
+export interface AgentChatOut {
+  answer: string;
+  tool_calls: ToolCallTrace[];
+}
+
+export interface ChatMessageOut {
+  id: number;
+  role: string;
+  content: string;
+  tool_calls: ToolCallTrace[] | null;
+  created_at: string;
+}
+
+export interface BugItem {
+  id: number;
+  type: "bug" | "snippet";
+  title: string | null;
+  content: string;
+  answer: string | null;
+  created_at: string;
+}
+
+export interface BugPattern {
+  category: string;
+  count: number;
+}
+
+export interface SessionStatsOut {
+  days: number;
+  total_minutes: number;
+  sessions_count: number;
+  streak_days: number;
+}
+
