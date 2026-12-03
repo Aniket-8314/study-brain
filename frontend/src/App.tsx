@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { apiFetch, getApiKey, setApiKey } from "./api/client";
 import PomodoroTimer from "./components/PomodoroTimer";
-import ChatPage from "./pages/ChatPage";
-import CPPage from "./pages/CPPage";
-import DashboardPage from "./pages/DashboardPage";
-import JournalPage from "./pages/JournalPage";
-import NotesPage from "./pages/NotesPage";
-import ReviewPage from "./pages/ReviewPage";
 import StudyRoomPage from "./pages/StudyRoomPage";
+
+const ChatPage = lazy(() => import("./pages/ChatPage"));
+const CPPage = lazy(() => import("./pages/CPPage"));
+const DashboardPage = lazy(() => import("./pages/DashboardPage"));
+const JournalPage = lazy(() => import("./pages/JournalPage"));
+const NotesPage = lazy(() => import("./pages/NotesPage"));
+const ReviewPage = lazy(() => import("./pages/ReviewPage"));
 
 type Page =
   | "Dashboard"
@@ -106,19 +107,21 @@ export default function App() {
           isActive={page === "Study Room"}
           onExpand={() => setPage("Study Room")}
         />
-        {page === "Dashboard" ? (
-          <DashboardPage onNavigate={(p) => setPage(p)} />
-        ) : page === "Notes" ? (
-          <NotesPage />
-        ) : page === "Review" ? (
-          <ReviewPage />
-        ) : page === "CP" ? (
-          <CPPage />
-        ) : page === "Study Room" ? null : page === "Chat" ? (
-          <ChatPage />
-        ) : (
-          <JournalPage />
-        )}
+        <Suspense fallback={<p className="text-sm text-slate-400">Loading...</p>}>
+          {page === "Dashboard" ? (
+            <DashboardPage onNavigate={(p) => setPage(p)} />
+          ) : page === "Notes" ? (
+            <NotesPage />
+          ) : page === "Review" ? (
+            <ReviewPage />
+          ) : page === "CP" ? (
+            <CPPage />
+          ) : page === "Study Room" ? null : page === "Chat" ? (
+            <ChatPage />
+          ) : (
+            <JournalPage />
+          )}
+        </Suspense>
       </main>
     </div>
   );

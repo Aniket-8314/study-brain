@@ -87,6 +87,8 @@ export interface DashboardOut {
   due_flashcards: number;
   streak_days: number;
   cf_rating: number;
+  daily_minutes: number;
+  exam_dates: Record<string, string>;
   weak_topics: { topic_name: string; weakness: number; attempts: number }[];
   today_plan: PlanBlock[];
 }

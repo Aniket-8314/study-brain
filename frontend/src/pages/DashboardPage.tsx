@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { DashboardOut } from "../api/types";
 
@@ -8,15 +8,51 @@ interface DashboardPageProps {
 
 export default function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [data, setData] = useState<DashboardOut | null>(null);
+  const [dailyMins, setDailyMins] = useState(90);
+  const [examDates, setExamDates] = useState<Record<string, string>>({});
+  const [examTopic, setExamTopic] = useState("");
+  const [examDate, setExamDate] = useState("");
+  const [prefSaved, setPrefSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  async function loadDashboard() {
+    try {
+      const d = await apiFetch<DashboardOut>("/dashboard");
+      setData(d);
+      setDailyMins(d.daily_minutes);
+      setExamDates(d.exam_dates);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load dashboard");
+    }
+  }
+
   useEffect(() => {
-    apiFetch<DashboardOut>("/dashboard")
-      .then(setData)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "Failed to load dashboard")
-      );
+    loadDashboard();
   }, []);
+
+  async function savePreferences(nextMins: number, nextExams: Record<string, string>) {
+    setPrefSaved(null);
+    try {
+      await apiFetch("/dashboard/preferences", {
+        method: "POST",
+        body: JSON.stringify({ daily_minutes: nextMins, exam_dates: nextExams }),
+      });
+      setPrefSaved("Updated planner preferences.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save preferences");
+    }
+  }
+
+  function handleAddExam(e: FormEvent) {
+    e.preventDefault();
+    if (!examTopic.trim() || !examDate) return;
+    const next = { ...examDates, [examTopic.trim()]: examDate };
+    setExamDates(next);
+    setExamTopic("");
+    setExamDate("");
+    savePreferences(dailyMins, next);
+  }
 
   if (error) {
     return (
@@ -142,6 +178,79 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
           )}
         </section>
       </div>
+
+      {/* Goals & Exam Dates */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-100">
+            Daily Goal & Exam Dates
+          </h2>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-slate-400">Daily minutes:</span>
+            <input
+              type="number"
+              min={15}
+              max={600}
+              value={dailyMins}
+              onChange={(e) => setDailyMins(Number(e.target.value))}
+              className="w-20 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <button
+              onClick={() => savePreferences(dailyMins, examDates)}
+              className="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white"
+            >
+              Save Goal
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleAddExam} className="flex flex-wrap gap-2 items-center">
+          <input
+            type="text"
+            value={examTopic}
+            onChange={(e) => setExamTopic(e.target.value)}
+            placeholder="Course / Topic (e.g. Numerical Methods)"
+            className="flex-1 min-w-48 px-3 py-1.5 text-xs rounded bg-slate-800 border border-slate-700 text-slate-100"
+          />
+          <input
+            type="date"
+            value={examDate}
+            onChange={(e) => setExamDate(e.target.value)}
+            className="px-3 py-1.5 text-xs rounded bg-slate-800 border border-slate-700 text-slate-100"
+          />
+          <button
+            type="submit"
+            className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200"
+          >
+            Add Exam
+          </button>
+        </form>
+
+        {Object.keys(examDates).length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(examDates).map(([topic, dt]) => (
+              <span
+                key={topic}
+                className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-950/60 px-3 py-1 text-xs text-slate-200"
+              >
+                {topic}: {dt}
+                <button
+                  onClick={() => {
+                    const next = { ...examDates };
+                    delete next[topic];
+                    setExamDates(next);
+                    savePreferences(dailyMins, next);
+                  }}
+                  className="text-slate-500 hover:text-rose-400"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {prefSaved && <p className="text-xs text-emerald-400">{prefSaved}</p>}
+      </section>
     </div>
   );
 }

@@ -39,6 +39,25 @@ export default function ReviewPage() {
     loadDue();
   }, []);
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "TEXTAREA" || tag === "INPUT") return;
+      if (!cards[index]) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (flipped && ["1", "2", "3", "4"].includes(e.key)) {
+        e.preventDefault();
+        const grade = GRADES[Number(e.key) - 1];
+        if (grade) handleGrade(grade.quality);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cards, index, flipped]);
+
   async function handleGrade(quality: number) {
     const current = cards[index];
     if (!current) return;
@@ -130,18 +149,18 @@ export default function ReviewPage() {
                   onClick={() => setFlipped(true)}
                   className="px-6 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white"
                 >
-                  Show Answer
+                  Show Answer [Space]
                 </button>
               </div>
             ) : (
               <div className="grid grid-cols-4 gap-3">
-                {GRADES.map((g) => (
+                {GRADES.map((g, i) => (
                   <button
                     key={g.label}
                     onClick={() => handleGrade(g.quality)}
                     className={`py-2.5 rounded-md text-sm font-medium text-white ${g.cls}`}
                   >
-                    {g.label}
+                    {g.label} [{i + 1}]
                   </button>
                 ))}
               </div>

@@ -3,7 +3,14 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.db import get_db
 from app.main import app
+from app.routers.notes import extract_youtube_id
 from app.schemas.notes import NoteChunkOut
+
+
+def test_extract_youtube_id():
+    assert extract_youtube_id("https://www.youtube.com/watch?v=aircAruvnKk") == "aircAruvnKk"
+    assert extract_youtube_id("https://youtu.be/aircAruvnKk?t=10") == "aircAruvnKk"
+    assert extract_youtube_id("https://example.com") is None
 
 
 def test_notes_ask_formats_citations_and_calls_llm(monkeypatch):

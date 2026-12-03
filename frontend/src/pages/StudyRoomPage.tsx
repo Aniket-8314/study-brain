@@ -210,6 +210,29 @@ export default function StudyRoomPage({
     }
   }
 
+  async function handleFetchTranscript() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{ summary: string | null; transcript: string }>(
+        "/notes/youtube-transcript",
+        {
+          method: "POST",
+          body: JSON.stringify({ url: rawOpenUrl, summarize: true }),
+        }
+      );
+      setNotes(res.summary || res.transcript);
+      setNotice("Fetched YouTube transcript summary into your study pad!");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not fetch YouTube transcript"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleLogSession() {
     setBusy(true);
     setError(null);
@@ -509,6 +532,13 @@ export default function StudyRoomPage({
           />
 
           <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleFetchTranscript}
+              disabled={busy}
+              className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              YT Summary
+            </button>
             <button
               onClick={handleMakeFlashcards}
               disabled={busy || !notes.trim()}

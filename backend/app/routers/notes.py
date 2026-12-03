@@ -1,4 +1,7 @@
+import re
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -143,3 +146,66 @@ def ask_notes(
         temperature=0.1,
     )
     return NoteAskOut(answer=answer, citations=chunks)
+
+
+_YT_ID_RE = re.compile(
+    r"(?:v=|youtu\.be/|youtube\.com/(?:embed|shorts)/)([A-Za-z0-9_-]{11})"
+)
+
+
+def extract_youtube_id(url: str) -> str | None:
+    match = _YT_ID_RE.search(url)
+    return match.group(1) if match else None
+
+
+class YouTubeTranscriptIn(BaseModel):
+    url: str = Field(min_length=5)
+    summarize: bool = True
+
+
+class YouTubeTranscriptOut(BaseModel):
+    video_id: str
+    transcript: str
+    summary: str | None = None
+
+
+@router.post("/youtube-transcript", response_model=YouTubeTranscriptOut)
+def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptOut:
+    """Fetch captions for a YouTube video and optionally summarize them."""
+    video_id = extract_youtube_id(payload.url)
+    if not video_id:
+        raise HTTPException(status_code=400, detail="Invalid YouTube URL")
+
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi
+
+        api = YouTubeTranscriptApi()
+        if hasattr(api, "fetch"):
+            snippets = api.fetch(video_id)
+            text = " ".join(getattr(s, "text", str(s)) for s in snippets)
+        else:
+            snippets = YouTubeTranscriptApi.get_transcript(video_id)
+            text = " ".join(s["text"] for s in snippets)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Could not fetch transcript: {exc}"
+        ) from exc
+
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    summary = None
+    if payload.summarize and cleaned:
+        summary = llm_chat(
+            [
+                {
+                    "role": "user",
+                    "content": f"Summarize the key concepts and equations from this lecture transcript:\n\n{cleaned[:12000]}",
+                }
+            ],
+            system="You are a concise study tutor. Summarize with bullet points and LaTeX ($...$) for any math.",
+            temperature=0.2,
+        )
+    return YouTubeTranscriptOut(
+        video_id=video_id,
+        transcript=cleaned[:12000],
+        summary=summary,
+    )
