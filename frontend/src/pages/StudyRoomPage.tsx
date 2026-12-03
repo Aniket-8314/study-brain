@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { Flashcard } from "../api/types";
 import MarkdownMath from "../components/MarkdownMath";
@@ -16,6 +16,11 @@ interface StudyTab {
   id: string;
   title: string;
   url: string;
+}
+
+interface StudyRoomPageProps {
+  isActive?: boolean;
+  onExpand?: () => void;
 }
 
 const DEFAULT_URL = "https://www.youtube.com/watch?v=aircAruvnKk";
@@ -80,9 +85,18 @@ function toEmbedUrl(rawUrl: string): string {
   }
 }
 
-export default function StudyRoomPage() {
+export default function StudyRoomPage({
+  isActive = true,
+  onExpand,
+}: StudyRoomPageProps) {
   const [tabs, setTabs] = useState<StudyTab[]>(loadTabs);
   const [activeTabId, setActiveTabId] = useState<string>(() => loadTabs()[0].id);
+  const [miniEnabled, setMiniEnabled] = useState(true);
+  const [hasVisited, setHasVisited] = useState(isActive);
+
+  useEffect(() => {
+    if (isActive) setHasVisited(true);
+  }, [isActive]);
 
   const currentTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
   const [urlInput, setUrlInput] = useState(currentTab.url);
@@ -218,10 +232,21 @@ export default function StudyRoomPage() {
     }
   }
 
+  const showMini = !isActive && hasVisited && miniEnabled;
+  if (!isActive && !showMini) {
+    return null;
+  }
+
   return (
-    <div className="space-y-4">
+    <div className={isActive ? "space-y-4" : ""}>
       {/* Tab Strip + URL Bar & Bookmarks */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+      <section
+        className={
+          isActive
+            ? "rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3"
+            : "hidden"
+        }
+      >
         <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 pb-2.5">
           {tabs.map((tab) => (
             <div
@@ -314,7 +339,13 @@ export default function StudyRoomPage() {
       </section>
 
       {/* Size Controls + Split Workspace */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2 text-xs text-slate-300">
+      <div
+        className={
+          isActive
+            ? "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2 text-xs text-slate-300"
+            : "hidden"
+        }
+      >
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-slate-400">Screen Size:</span>
           {[
@@ -363,6 +394,15 @@ export default function StudyRoomPage() {
               className="w-24 accent-indigo-500"
             />
           </label>
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={miniEnabled}
+              onChange={(e) => setMiniEnabled(e.target.checked)}
+              className="rounded border-slate-700"
+            />
+            <span className="text-slate-400">Mini-player on other tabs</span>
+          </label>
         </div>
       </div>
 
@@ -371,26 +411,62 @@ export default function StudyRoomPage() {
           layout.widthPct === 100 ? "" : "lg:flex-row"
         } gap-4 items-start`}
       >
-        <style>{`@media (min-width: 1024px) { #study-viewer-box { width: ${layout.widthPct}% !important; } }`}</style>
+        {isActive && (
+          <style>{`@media (min-width: 1024px) { #study-viewer-box { width: ${layout.widthPct}% !important; } }`}</style>
+        )}
         <div
           id="study-viewer-box"
-          className="w-full rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col shrink-0"
+          className={
+            showMini
+              ? "fixed bottom-4 right-4 w-80 z-50 rounded-xl border border-indigo-500/50 bg-slate-950 shadow-2xl overflow-hidden flex flex-col"
+              : "w-full rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col shrink-0"
+          }
         >
-          <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 flex justify-between">
-            <span>Embedded Study Viewer</span>
-            <span>If a site blocks embedding, use "Open Tab ↗"</span>
+          <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] text-slate-400 flex items-center justify-between gap-2">
+            <span className="truncate">
+              {showMini ? currentTab.title : "Embedded Study Viewer"}
+            </span>
+            {showMini ? (
+              <div className="flex items-center gap-2 shrink-0">
+                {onExpand && (
+                  <button
+                    type="button"
+                    onClick={onExpand}
+                    className="text-indigo-300 hover:text-indigo-200"
+                  >
+                    Expand
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMiniEnabled(false)}
+                  className="text-slate-400 hover:text-rose-400"
+                  title="Close mini-player"
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <span>If a site blocks embedding, use "Open Tab ↗"</span>
+            )}
           </div>
           <iframe
             src={activeUrl}
             title="Study Viewer"
-            style={{ height: `${layout.heightPx}px` }}
+            style={{ height: showMini ? "180px" : `${layout.heightPx}px` }}
             className="w-full bg-black"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />
         </div>
 
-        <div className="w-full flex-1 min-w-[260px] rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col gap-3">
+        <div
+          className={
+            isActive
+              ? "w-full flex-1 min-w-[260px] rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col gap-3"
+              : "hidden"
+          }
+        >
           <h2 className="text-sm font-semibold text-slate-100">
             Active Study Pad (Recall + Flashcards + Log)
           </h2>

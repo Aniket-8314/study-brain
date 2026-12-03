@@ -102,6 +102,10 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto p-6">
+        <StudyRoomPage
+          isActive={page === "Study Room"}
+          onExpand={() => setPage("Study Room")}
+        />
         {page === "Dashboard" ? (
           <DashboardPage onNavigate={(p) => setPage(p)} />
         ) : page === "Notes" ? (
@@ -110,9 +114,7 @@ export default function App() {
           <ReviewPage />
         ) : page === "CP" ? (
           <CPPage />
-        ) : page === "Study Room" ? (
-          <StudyRoomPage />
-        ) : page === "Chat" ? (
+        ) : page === "Study Room" ? null : page === "Chat" ? (
           <ChatPage />
         ) : (
           <JournalPage />
