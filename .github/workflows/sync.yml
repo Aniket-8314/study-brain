@@ -1,0 +1,18 @@
+name: Nightly Codeforces Sync
+
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync-codeforces:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.STUDY_BRAIN_API_URL != '' && secrets.STUDY_BRAIN_API_KEY != '' }}
+    steps:
+      - name: Trigger /cp/sync
+        run: |
+          curl -fsS -X POST "${{ secrets.STUDY_BRAIN_API_URL }}/cp/sync" \
+            -H "X-API-Key: ${{ secrets.STUDY_BRAIN_API_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{"include_problemset": false}'

@@ -1,0 +1,207 @@
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.core.security import verify_token
+from app.db import get_db
+from app.models.core import Attempt, Item, ItemTopic, Mistake, Preference, Topic
+from app.schemas.cp import (
+    CPSyncIn,
+    CPSyncOut,
+    CPWeaknessOut,
+    HeatmapRow,
+    MistakeIn,
+    MistakeOut,
+    ProblemOut,
+    TopicWeaknessOut,
+)
+from app.services.codeforces import (
+    problem_url,
+    sync_problemset,
+    sync_user_submissions,
+)
+from app.services.recommender import find_similar_problems, recommend_next_problems
+from app.services.weakness import get_weak_topics
+
+router = APIRouter(
+    prefix="/cp",
+    tags=["cp"],
+    dependencies=[Depends(verify_token)],
+)
+
+
+def _get_rating(db: Session) -> int:
+    pref = db.get(Preference, "cf_rating")
+    if pref and isinstance(pref.value, int):
+        return pref.value
+    return 1200
+
+
+def _problem_out(
+    item: Item, *, topic: str | None = None, score: float | None = None
+) -> ProblemOut:
+    ext = item.external_id or ""
+    return ProblemOut(
+        id=item.id,
+        external_id=item.external_id,
+        title=item.title,
+        difficulty=item.difficulty,
+        url=problem_url(ext),
+        topic=topic,
+        score=score,
+    )
+
+
+@router.post("/sync", response_model=CPSyncOut)
+def sync_codeforces(
+    payload: CPSyncIn | None = None,
+    db: Session = Depends(get_db),
+) -> CPSyncOut:
+    """Sync Codeforces submissions (and optionally problemset) into the DB."""
+    req = payload or CPSyncIn()
+    handle = (req.handle or settings.cf_handle).strip()
+    if not handle:
+        raise HTTPException(status_code=400, detail="Codeforces handle is required")
+
+    problems_upserted = 0
+    if req.include_problemset:
+        problems_upserted = sync_problemset(db, limit=req.problemset_limit)
+
+    sub_res = sync_user_submissions(db, handle=handle)
+    return CPSyncOut(
+        handle=handle,
+        rating=sub_res["rating"],
+        submissions_added=sub_res["submissions_added"],
+        problems_upserted=problems_upserted,
+    )
+
+
+@router.get("/weakness", response_model=CPWeaknessOut)
+def get_cp_weakness(
+    limit: int = Query(default=12, ge=1, le=30),
+    db: Session = Depends(get_db),
+) -> CPWeaknessOut:
+    """Return ranked weak CP topics and a 6-week activity heatmap."""
+    rating = _get_rating(db)
+    weak = get_weak_topics(db, domain="cp", your_rating=rating, limit=limit)
+
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(weeks=6)
+    topic_ids = [w.topic_id for w in weak]
+    weekly_counts: dict[int, list[int]] = {tid: [0] * 6 for tid in topic_ids}
+
+    if topic_ids:
+        rows = db.execute(
+            select(ItemTopic.topic_id, Attempt.created_at)
+            .join(Attempt, Attempt.item_id == ItemTopic.item_id)
+            .where(
+                ItemTopic.topic_id.in_(topic_ids),
+                Attempt.created_at >= cutoff,
+            )
+        ).all()
+        for tid, created_at in rows:
+            weeks_ago = int((now - created_at).total_seconds() // (7 * 86400))
+            if 0 <= weeks_ago < 6:
+                weekly_counts[tid][5 - weeks_ago] += 1
+
+    return CPWeaknessOut(
+        rating=rating,
+        topics=[
+            TopicWeaknessOut(
+                topic_id=w.topic_id,
+                topic_name=w.topic_name,
+                domain=w.domain,
+                weakness=w.weakness,
+                attempts=w.attempts,
+                failures=w.failures,
+            )
+            for w in weak
+        ],
+        heatmap=[
+            HeatmapRow(
+                topic_name=w.topic_name,
+                weakness=w.weakness,
+                weeks=weekly_counts[w.topic_id],
+            )
+            for w in weak
+        ],
+    )
+
+
+@router.get("/similar/{item_id}", response_model=list[ProblemOut])
+def get_similar_problems(
+    item_id: int,
+    limit: int = Query(default=8, ge=1, le=20),
+    db: Session = Depends(get_db),
+) -> list[ProblemOut]:
+    """Find unsolved problems semantically similar to item_id."""
+    if db.get(Item, item_id) is None:
+        raise HTTPException(status_code=404, detail="Problem not found")
+    items = find_similar_problems(db, item_id, limit=limit)
+    return [_problem_out(it) for it in items]
+
+
+@router.get("/recommend", response_model=list[ProblemOut])
+def get_recommendations(
+    limit: int = Query(default=6, ge=1, le=20),
+    db: Session = Depends(get_db),
+) -> list[ProblemOut]:
+    """Recommend unsolved problems targeting weak topics near your rating."""
+    rating = _get_rating(db)
+    recs = recommend_next_problems(db, your_rating=rating, limit=limit)
+    return [_problem_out(it, topic=topic, score=score) for it, score, topic in recs]
+
+
+@router.get("/recent-failures", response_model=list[ProblemOut])
+def get_recent_failures(
+    limit: int = Query(default=10, ge=1, le=30),
+    db: Session = Depends(get_db),
+) -> list[ProblemOut]:
+    """Return recently failed CP problems for mistake tagging and similar lookup."""
+    rows = db.execute(
+        select(Item, Attempt.verdict)
+        .join(Attempt, Attempt.item_id == Item.id)
+        .where(Item.type == "problem", Attempt.verdict != "OK")
+        .order_by(Attempt.created_at.desc())
+        .limit(limit * 3)
+    ).all()
+
+    seen: set[int] = set()
+    out: list[ProblemOut] = []
+    for item, verdict in rows:
+        if item.id in seen:
+            continue
+        seen.add(item.id)
+        out.append(_problem_out(item, topic=verdict))
+        if len(out) >= limit:
+            break
+    return out
+
+
+@router.post("/{item_id}/mistake", response_model=MistakeOut)
+def tag_mistake(
+    item_id: int,
+    payload: MistakeIn,
+    db: Session = Depends(get_db),
+) -> MistakeOut:
+    """Log a mistake category and note for a problem."""
+    if db.get(Item, item_id) is None:
+        raise HTTPException(status_code=404, detail="Problem not found")
+
+    mistake = Mistake(
+        item_id=item_id,
+        category=payload.category.strip(),
+        note=payload.note.strip() if payload.note else None,
+    )
+    db.add(mistake)
+    db.commit()
+    db.refresh(mistake)
+    return MistakeOut(
+        id=mistake.id,
+        item_id=item_id,
+        category=mistake.category,
+        note=mistake.note,
+    )
