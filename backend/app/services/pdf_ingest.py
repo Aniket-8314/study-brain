@@ -11,6 +11,23 @@ from app.models.core import Item
 from app.services.embeddings import embed
 
 _WHITESPACE_RE = re.compile(r"\s+")
+_UNPRINTABLE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd\ue000-\uf8ff]+")
+_LIGATURES = str.maketrans(
+    {
+        "\ufb00": "ff",
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\ufb03": "ffi",
+        "\ufb04": "ffl",
+    }
+)
+
+
+def clean_pdf_text(raw: str) -> str:
+    """Normalize ligatures, strip unreadable PDF glyph boxes, and collapse whitespace."""
+    text = raw.translate(_LIGATURES)
+    text = _UNPRINTABLE_RE.sub(" ", text)
+    return _WHITESPACE_RE.sub(" ", text).strip()
 
 
 @dataclass(frozen=True)
@@ -26,7 +43,7 @@ def extract_pages(pdf_bytes: bytes) -> list[tuple[int, str]]:
     pages: list[tuple[int, str]] = []
     for idx, page in enumerate(reader.pages, start=1):
         raw = page.extract_text() or ""
-        cleaned = _WHITESPACE_RE.sub(" ", raw).strip()
+        cleaned = clean_pdf_text(raw)
         if cleaned:
             pages.append((idx, cleaned))
     return pages

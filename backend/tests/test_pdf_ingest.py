@@ -1,6 +1,11 @@
 import pytest
 
-from app.services.pdf_ingest import chunk_pages
+from app.services.pdf_ingest import chunk_pages, clean_pdf_text
+
+
+def test_clean_pdf_text_strips_boxes_and_fixes_ligatures():
+    raw = "e\ufb00ect of \ufb01lter \ufffd\ue001   x"
+    assert clean_pdf_text(raw) == "effect of filter x"
 
 
 def test_chunk_pages_single_page_with_overlap():

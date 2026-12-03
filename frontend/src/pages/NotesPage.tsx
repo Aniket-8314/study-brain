@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { Flashcard, NoteAskOut, NoteChunk, NoteUploadOut } from "../api/types";
 import MarkdownMath from "../components/MarkdownMath";
@@ -19,6 +19,13 @@ export default function NotesPage() {
   const [searching, setSearching] = useState(false);
   const [cardNotice, setCardNotice] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+
+  function slideChunks(dir: -1 | 1) {
+    if (!sliderRef.current) return;
+    const width = sliderRef.current.clientWidth * 0.8;
+    sliderRef.current.scrollBy({ left: dir * width, behavior: "smooth" });
+  }
 
   async function handleUpload(e: FormEvent) {
     e.preventDefault();
@@ -231,35 +238,65 @@ export default function NotesPage() {
         </form>
 
         {chunks.length > 0 && (
-          <div className="mt-4 space-y-3">
-            {chunks.map((c) => (
-              <div
-                key={c.id}
-                className="rounded-lg border border-slate-800 bg-slate-950/50 p-4 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-indigo-300">
-                    {c.source ?? "note"} · p.{c.page ?? "?"}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {cardNotice[c.id] && (
-                      <span className="text-xs text-emerald-400">
-                        {cardNotice[c.id]}
-                      </span>
-                    )}
-                    <button
-                      onClick={() => handleMakeCards(c.id)}
-                      className="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-xs font-medium text-white"
-                    >
-                      Generate Flashcards
-                    </button>
+          <div className="mt-4 space-y-2">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>{chunks.length} matching chunk(s) — slide horizontally</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => slideChunks(-1)}
+                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
+                >
+                  ← Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={() => slideChunks(1)}
+                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
+                >
+                  Next →
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={sliderRef}
+              className="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2"
+            >
+              {chunks.map((c, idx) => (
+                <div
+                  key={c.id}
+                  className="min-w-[88%] md:min-w-[75%] snap-center rounded-lg border border-slate-800 bg-slate-950/60 p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-indigo-300">
+                      #{idx + 1} · {c.source ?? "note"} · p.{c.page ?? "?"}
+                      {c.score !== null && (
+                        <span className="text-slate-500 ml-2">
+                          sim {c.score}
+                        </span>
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {cardNotice[c.id] && (
+                        <span className="text-xs text-emerald-400">
+                          {cardNotice[c.id]}
+                        </span>
+                      )}
+                      <button
+                        onClick={() => handleMakeCards(c.id)}
+                        className="px-3 py-1 rounded bg-indigo-600/90 hover:bg-indigo-500 text-xs font-medium text-white"
+                      >
+                        Generate Flashcards
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto pr-2 text-sm text-slate-200 leading-relaxed">
+                    {c.content}
                   </div>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed line-clamp-4">
-                  {c.content}
-                </p>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </section>
