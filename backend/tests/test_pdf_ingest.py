@@ -8,6 +8,11 @@ def test_clean_pdf_text_strips_boxes_and_fixes_ligatures():
     assert clean_pdf_text(raw) == "effect of filter x"
 
 
+def test_clean_pdf_text_normalizes_math_unicode_and_cmap():
+    raw = "\U0001d458\u0be6 \U0001d465\u0b35 \U0001d466\u11f1 = \u0d6b\U0001d461 + 1\u0d6f \u2044 6"
+    assert clean_pdf_text(raw) == "k_s x_1 y' = (t + 1) / 6"
+
+
 def test_chunk_pages_single_page_with_overlap():
     words = [f"w{i}" for i in range(12)]
     chunks = chunk_pages([(1, " ".join(words))], chunk_size=5, overlap=2)

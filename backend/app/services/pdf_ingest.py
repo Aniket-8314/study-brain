@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import io
 import re
+import unicodedata
 from typing import Callable
 
 from pypdf import PdfReader
@@ -19,13 +20,37 @@ _LIGATURES = str.maketrans(
         "\ufb02": "fl",
         "\ufb03": "ffi",
         "\ufb04": "ffl",
+        "\u2217": "*",
+        "\u2044": "/",
+        "\u2212": "-",
+        # Cambria Math / Word PDF ToUnicode CMap artifacts
+        "\u0b35": "_1",
+        "\u0b36": "_2",
+        "\u0b37": "_3",
+        "\u0b38": "_4",
+        "\u0b39": "5",
+        "\u0b3c": "8",
+        "\u0b3f": "-",
+        "\u0be6": "_s",
+        "\u0be7": "_1",
+        "\u0be8": "_2",
+        "\u0be9": "_3",
+        "\u0bea": "_4",
+        "\u0beb": "5",
+        "\u0bee": "8",
+        "\u0bb8": "_s",
+        "\u0bbf": "-",
+        "\u0d6b": "(",
+        "\u0d6f": ")",
+        "\u11f1": "'",
     }
 )
 
 
 def clean_pdf_text(raw: str) -> str:
-    """Normalize ligatures, strip unreadable PDF glyph boxes, and collapse whitespace."""
-    text = raw.translate(_LIGATURES)
+    """Normalize math Unicode, ligatures, PDF glyph boxes, and whitespace."""
+    text = unicodedata.normalize("NFKC", raw)
+    text = text.translate(_LIGATURES)
     text = _UNPRINTABLE_RE.sub(" ", text)
     return _WHITESPACE_RE.sub(" ", text).strip()
 
