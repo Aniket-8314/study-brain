@@ -1,6 +1,8 @@
+from pathlib import Path
 import re
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -26,6 +28,12 @@ _RAG_SYSTEM = (
     "preserving the exact variables, subscripts, and operators from the notes. "
     "If the context does not contain enough information, say so clearly."
 )
+
+PDF_STORAGE_DIR = Path(__file__).resolve().parents[3] / "data" / "pdfs"
+
+
+def _safe_pdf_path(filename: str) -> Path:
+    return PDF_STORAGE_DIR / Path(filename).name
 
 
 def _resolve_topic_id(
@@ -94,6 +102,9 @@ async def upload_pdf(
         raise HTTPException(status_code=400, detail="Only PDF files are supported")
 
     pdf_bytes = await file.read()
+    PDF_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    _safe_pdf_path(filename).write_bytes(pdf_bytes)
+
     resolved_topic_id = _resolve_topic_id(db, topic_id, topic_name, domain)
     items = ingest_pdf(
         db,
@@ -249,16 +260,29 @@ def get_note_source(
     ]
 
 
+@router.get("/pdf")
+def get_saved_pdf(filename: str = Query(min_length=1)) -> FileResponse:
+    """Serve the locally archived PDF file (never stored in Postgres or git)."""
+    path = _safe_pdf_path(filename)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Local PDF file not found")
+    return FileResponse(path, media_type="application/pdf", filename=path.name)
+
+
 @router.delete("/source")
 def delete_note_source(
     source: str = Query(min_length=1),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
-    """Delete all note chunks belonging to a source."""
+    """Delete all note chunks belonging to a source (and its local PDF if present)."""
     res = db.execute(
         delete(Item).where(Item.type == "note_chunk", Item.source == source)
     )
     db.commit()
+    if source.lower().endswith(".pdf"):
+        pdf_path = _safe_pdf_path(source)
+        if pdf_path.is_file():
+            pdf_path.unlink()
     return {"deleted": res.rowcount or 0}
 
 

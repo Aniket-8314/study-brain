@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { apiFetch } from "../api/client";
+import { apiFetch, getApiKey } from "../api/client";
 import type {
   Flashcard,
   LibrarySource,
@@ -58,6 +58,23 @@ export default function NotesPage() {
       setSourceChunks(list);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load note");
+    }
+  }
+
+  async function openOriginalPdf(filename: string) {
+    setError(null);
+    try {
+      const base = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+      const res = await fetch(
+        `${base}/notes/pdf?filename=${encodeURIComponent(filename)}`,
+        { headers: { "X-API-Key": getApiKey() } }
+      );
+      if (!res.ok) throw new Error(`PDF not found locally (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open PDF");
     }
   }
 
@@ -504,13 +521,24 @@ export default function NotesPage() {
               <span className="text-xs font-semibold text-indigo-300">
                 Viewing: {viewingSource}
               </span>
-              <button
-                type="button"
-                onClick={() => setViewingSource(null)}
-                className="text-xs text-slate-400 hover:text-slate-200"
-              >
-                Close
-              </button>
+              <div className="flex items-center gap-3">
+                {viewingSource.toLowerCase().endsWith(".pdf") && (
+                  <button
+                    type="button"
+                    onClick={() => openOriginalPdf(viewingSource)}
+                    className="text-xs text-emerald-400 hover:underline"
+                  >
+                    Open Original PDF ↗
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewingSource(null)}
+                  className="text-xs text-slate-400 hover:text-slate-200"
+                >
+                  Close
+                </button>
+              </div>
             </div>
             {sourceChunks.map((c) => (
               <div key={c.id} className="space-y-1 border-b border-slate-800/60 pb-3 last:border-0">
