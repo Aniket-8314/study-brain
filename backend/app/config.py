@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
     llm_provider: str = "gemini"
-    cf_handle: str = "aniket8314"
+    cf_handle: str = "Aniket8314"
+    lc_username: str = ""
 
     model_config = SettingsConfigDict(
         env_file=(str(_ROOT_ENV), ".env"),

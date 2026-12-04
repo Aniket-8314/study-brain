@@ -102,6 +102,23 @@ export interface LibrarySource {
   summary: string | null;
 }
 
+export interface LeetCodeAnalytics {
+  username: string;
+  ranking: number;
+  total_solved: number;
+  easy_solved: number;
+  medium_solved: number;
+  hard_solved: number;
+  top_tags: { tag: string; count: number }[];
+  recent_problems: {
+    id: number;
+    external_id: string | null;
+    title: string | null;
+    difficulty: number | null;
+    url: string;
+  }[];
+}
+
 export interface ToolCallTrace {
   tool: string;
   args: Record<string, unknown>;

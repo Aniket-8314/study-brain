@@ -2,10 +2,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.core import Attempt, Item, ItemTopic, Topic
+from app.models.core import Attempt, Item, ItemTopic, Preference, Topic
 
 LC_GRAPHQL_URL = "https://leetcode.com/graphql"
 
@@ -36,6 +36,23 @@ query questionData($titleSlug: String!) {
     topicTags {
       name
       slug
+    }
+  }
+}
+"""
+
+_USER_PROFILE_QUERY = """
+query userProfile($username: String!) {
+  matchedUser(username: $username) {
+    username
+    profile {
+      ranking
+    }
+    submitStatsGlobal {
+      acSubmissionNum {
+        difficulty
+        count
+      }
     }
   }
 }
@@ -90,6 +107,32 @@ def _get_or_create_cp_topics(db: Session, tags: list[str]) -> dict[str, Topic]:
     return existing
 
 
+def parse_profile_stats(data: dict[str, Any]) -> dict[str, int]:
+    """Extract Easy/Medium/Hard/Total solved and ranking from LeetCode GraphQL."""
+    user = data.get("matchedUser") or {}
+    ranking = int((user.get("profile") or {}).get("ranking") or 0)
+    counts = {"All": 0, "Easy": 0, "Medium": 0, "Hard": 0}
+    for row in (user.get("submitStatsGlobal") or {}).get("acSubmissionNum") or []:
+        diff = row.get("difficulty")
+        if diff in counts:
+            counts[diff] = int(row.get("count") or 0)
+    return {
+        "ranking": ranking,
+        "total_solved": counts["All"],
+        "easy_solved": counts["Easy"],
+        "medium_solved": counts["Medium"],
+        "hard_solved": counts["Hard"],
+    }
+
+
+def _save_pref(db: Session, key: str, value: Any) -> None:
+    pref = db.get(Preference, key)
+    if pref is None:
+        db.add(Preference(key=key, value=value))
+    else:
+        pref.value = value
+
+
 def sync_leetcode_submissions(
     db: Session,
     *,
@@ -97,10 +140,15 @@ def sync_leetcode_submissions(
     limit: int = 15,
     client: httpx.Client | None = None,
 ) -> dict[str, Any]:
-    """Fetch recent accepted LeetCode submissions via unofficial GraphQL."""
+    """Fetch LeetCode profile stats and recent accepted submissions via GraphQL."""
     own = client is None
     http = client or httpx.Client(timeout=20.0)
     try:
+        prof_data = _graphql(http, _USER_PROFILE_QUERY, {"username": username})
+        stats = parse_profile_stats(prof_data)
+        _save_pref(db, "lc_username", username)
+        _save_pref(db, "lc_stats", stats)
+
         data = _graphql(http, _RECENT_AC_QUERY, {"username": username, "limit": limit})
         subs = data.get("recentAcSubmissionList") or []
         if not subs:
@@ -227,3 +275,54 @@ def log_manual_problem(
     db.commit()
     db.refresh(item)
     return item
+
+
+def get_leetcode_analytics(db: Session, *, limit: int = 15) -> dict[str, Any]:
+    """Return cached LeetCode profile stats, recent problems, and tag breakdown."""
+    uname_pref = db.get(Preference, "lc_username")
+    stats_pref = db.get(Preference, "lc_stats")
+    username = str(uname_pref.value) if uname_pref and uname_pref.value else ""
+    stats = (
+        stats_pref.value
+        if stats_pref and isinstance(stats_pref.value, dict)
+        else {
+            "ranking": 0,
+            "total_solved": 0,
+            "easy_solved": 0,
+            "medium_solved": 0,
+            "hard_solved": 0,
+        }
+    )
+
+    recent_items = db.scalars(
+        select(Item)
+        .where(Item.type == "problem", Item.source == "leetcode")
+        .order_by(Item.created_at.desc())
+        .limit(limit)
+    ).all()
+
+    tag_rows = db.execute(
+        select(Topic.name, func.count(ItemTopic.item_id))
+        .join(ItemTopic, ItemTopic.topic_id == Topic.id)
+        .join(Item, Item.id == ItemTopic.item_id)
+        .where(Item.source == "leetcode")
+        .group_by(Topic.name)
+        .order_by(func.count(ItemTopic.item_id).desc())
+        .limit(8)
+    ).all()
+
+    return {
+        "username": username,
+        **stats,
+        "top_tags": [{"tag": name, "count": int(cnt)} for name, cnt in tag_rows],
+        "recent_problems": [
+            {
+                "id": it.id,
+                "external_id": it.external_id,
+                "title": it.title,
+                "difficulty": it.difficulty,
+                "url": leetcode_url(it.external_id or ""),
+            }
+            for it in recent_items
+        ],
+    }

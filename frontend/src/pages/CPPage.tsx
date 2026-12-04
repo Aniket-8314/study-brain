@@ -1,6 +1,11 @@
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
-import type { CPProblem, CPSyncOut, CPWeaknessOut } from "../api/types";
+import type {
+  CPProblem,
+  CPSyncOut,
+  CPWeaknessOut,
+  LeetCodeAnalytics,
+} from "../api/types";
 
 const MISTAKE_CATEGORIES = [
   "off_by_one",
@@ -28,8 +33,11 @@ export default function CPPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
-  const [lcUsername, setLcUsername] = useState("");
+  const [lcUsername, setLcUsername] = useState(
+    () => localStorage.getItem("study_brain_lc_username") ?? ""
+  );
   const [lcSyncing, setLcSyncing] = useState(false);
+  const [lcAnalytics, setLcAnalytics] = useState<LeetCodeAnalytics | null>(null);
   const [manualTitle, setManualTitle] = useState("");
   const [manualTags, setManualTags] = useState("dp, array");
   const [manualDiff, setManualDiff] = useState(1400);
@@ -56,16 +64,22 @@ export default function CPPage() {
 
   async function loadCPData() {
     try {
-      const [w, rec, fail, up] = await Promise.all([
+      const [w, rec, fail, up, lc] = await Promise.all([
         apiFetch<CPWeaknessOut>("/cp/weakness"),
         apiFetch<CPProblem[]>("/cp/recommend"),
         apiFetch<CPProblem[]>("/cp/recent-failures?limit=8"),
         apiFetch<CPProblem[]>("/cp/upsolve?limit=10"),
+        apiFetch<LeetCodeAnalytics>("/cp/leetcode/analytics"),
       ]);
       setWeaknessData(w);
       setRecommended(rec);
       setFailures(fail);
       setUpsolve(up);
+      setLcAnalytics(lc);
+      if (lc.username && !lcUsername) {
+        setLcUsername(lc.username);
+        localStorage.setItem("study_brain_lc_username", lc.username);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load CP data");
     }
@@ -73,6 +87,15 @@ export default function CPPage() {
 
   useEffect(() => {
     loadCPData();
+    const savedLc = localStorage.getItem("study_brain_lc_username");
+    if (savedLc) {
+      apiFetch("/cp/leetcode/sync", {
+        method: "POST",
+        body: JSON.stringify({ username: savedLc, limit: 15 }),
+      })
+        .then(() => loadCPData())
+        .catch(() => {});
+    }
   }, []);
 
   async function handleSync(e: FormEvent) {
@@ -102,16 +125,18 @@ export default function CPPage() {
 
   async function handleLeetCodeSync(e: FormEvent) {
     e.preventDefault();
-    if (!lcUsername.trim()) return;
+    const uname = lcUsername.trim();
+    if (!uname) return;
     setError(null);
     setSyncMsg(null);
     setLcSyncing(true);
     try {
+      localStorage.setItem("study_brain_lc_username", uname);
       const res = await apiFetch<{ username: string; submissions_added: number }>(
         "/cp/leetcode/sync",
         {
           method: "POST",
-          body: JSON.stringify({ username: lcUsername.trim(), limit: 15 }),
+          body: JSON.stringify({ username: uname, limit: 15 }),
         }
       );
       setSyncMsg(
@@ -325,6 +350,72 @@ export default function CPPage() {
           </form>
         </div>
       </section>
+
+      {/* LeetCode Analytics + Direct Problem Links */}
+      {lcAnalytics && (lcAnalytics.total_solved > 0 || lcAnalytics.recent_problems.length > 0) && (
+        <section className="rounded-xl border border-amber-500/30 bg-slate-900/50 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-amber-300">
+                LeetCode Analytics {lcAnalytics.username ? `(${lcAnalytics.username})` : ""}
+              </h2>
+              {lcAnalytics.ranking > 0 && (
+                <p className="text-xs text-slate-400">
+                  Global Rank: #{lcAnalytics.ranking.toLocaleString()}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded bg-slate-800 text-slate-200">
+                Total: <strong>{lcAnalytics.total_solved}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300">
+                Easy: <strong>{lcAnalytics.easy_solved}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded bg-amber-500/15 text-amber-300">
+                Medium: <strong>{lcAnalytics.medium_solved}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300">
+                Hard: <strong>{lcAnalytics.hard_solved}</strong>
+              </span>
+            </div>
+          </div>
+
+          {lcAnalytics.top_tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {lcAnalytics.top_tags.map((t) => (
+                <span
+                  key={t.tag}
+                  className="px-2.5 py-0.5 rounded-full bg-slate-800 text-xs text-slate-300"
+                >
+                  {t.tag} · {t.count}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {lcAnalytics.recent_problems.length > 0 && (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {lcAnalytics.recent_problems.map((p) => (
+                <a
+                  key={p.id}
+                  href={p.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 hover:border-amber-500/50 flex items-center justify-between gap-2"
+                >
+                  <span className="text-xs font-medium text-slate-200 truncate">
+                    {p.title ?? p.external_id}
+                  </span>
+                  <span className="text-[11px] text-amber-300 shrink-0">
+                    Open LC ↗
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Weakness Heatmap */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">

@@ -30,6 +30,7 @@ from app.services.codeforces import (
 )
 from app.services.leetcode import (
     LeetCodeError,
+    get_leetcode_analytics,
     leetcode_url,
     log_manual_problem,
     sync_leetcode_submissions,
@@ -300,3 +301,12 @@ def log_manual(
         verdict=payload.verdict,
     )
     return _problem_out(item, topic=payload.verdict)
+
+
+@router.get("/leetcode/analytics")
+def leetcode_analytics(
+    limit: int = Query(default=15, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Return LeetCode profile stats, top tags, and synced problems with URLs."""
+    return get_leetcode_analytics(db, limit=limit)
