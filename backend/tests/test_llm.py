@@ -82,3 +82,25 @@ def test_generate_json_raises_on_invalid_json(monkeypatch):
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(LLMError, match="valid JSON"):
             generate_json("bad", client=client, sleep_fn=lambda _: None)
+
+
+def test_generate_json_falls_back_to_openrouter(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "openrouter_api_key", "fake-or-key")
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+
+    hosts_hit: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hosts_hit.append(request.url.host)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"provider": "openrouter"}'}}]},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = generate_json("ping", client=client, sleep_fn=lambda _: None)
+
+    assert result == {"provider": "openrouter"}
+    assert hosts_hit == ["openrouter.ai"]

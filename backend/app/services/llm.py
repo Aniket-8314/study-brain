@@ -96,9 +96,46 @@ def _call_groq(
         raise LLMError(f"Unexpected Groq response shape: {data}") from exc
 
 
+def _call_openrouter(
+    client: httpx.Client,
+    messages: list[dict[str, str]],
+    system: str | None,
+    temperature: float,
+    json_mode: bool,
+) -> str:
+    if not settings.openrouter_api_key:
+        raise LLMError("OPENROUTER_API_KEY is not configured")
+
+    full_messages: list[dict[str, str]] = []
+    if system:
+        full_messages.append({"role": "system", "content": system})
+    full_messages.extend(messages)
+
+    payload: dict[str, Any] = {
+        "model": settings.openrouter_model,
+        "messages": full_messages,
+        "temperature": temperature,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    resp = client.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
+        json=payload,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise LLMError(f"Unexpected OpenRouter response shape: {data}") from exc
+
+
 _PROVIDERS = {
     "gemini": _call_gemini,
     "groq": _call_groq,
+    "openrouter": _call_openrouter,
 }
 
 

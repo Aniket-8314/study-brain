@@ -9,9 +9,9 @@ from app.core.security import verify_token
 from app.db import get_db
 from app.models.core import Item, Topic
 from app.schemas.notes import NoteAskIn, NoteAskOut, NoteChunkOut, NoteUploadOut
-from app.services.embeddings import embed_one
+from app.services.embeddings import embed, embed_one
 from app.services.llm import chat as llm_chat
-from app.services.pdf_ingest import ingest_pdf
+from app.services.pdf_ingest import chunk_pages, ingest_pdf
 
 router = APIRouter(
     prefix="/notes",
@@ -170,11 +170,26 @@ class YouTubeTranscriptOut(BaseModel):
 
 
 @router.post("/youtube-transcript", response_model=YouTubeTranscriptOut)
-def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptOut:
-    """Fetch captions for a YouTube video and optionally summarize them."""
+def fetch_youtube_transcript(
+    payload: YouTubeTranscriptIn,
+    db: Session = Depends(get_db),
+) -> YouTubeTranscriptOut:
+    """Fetch, cache, and index YouTube captions into pgvector, with optional summary."""
     video_id = extract_youtube_id(payload.url)
     if not video_id:
         raise HTTPException(status_code=400, detail="Invalid YouTube URL")
+
+    cached = db.scalar(
+        select(Item).where(
+            Item.source == "yt_summary", Item.external_id == video_id
+        )
+    )
+    if cached is not None and (not payload.summarize or cached.answer):
+        return YouTubeTranscriptOut(
+            video_id=video_id,
+            transcript=cached.content,
+            summary=cached.answer,
+        )
 
     try:
         from youtube_transcript_api import YouTubeTranscriptApi
@@ -199,6 +214,37 @@ def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptO
         ) from exc
 
     cleaned = re.sub(r"\s+", " ", text).strip()
+
+    # Index full transcript into pgvector so Notes Q&A can search the whole video
+    yt_source = f"yt:{video_id}"
+    chunks = chunk_pages([(1, cleaned)], chunk_size=400, overlap=40)
+    if chunks:
+        ext_ids = [f"{yt_source}:c{c.chunk_index}" for c in chunks]
+        existing_ids = set(
+            db.scalars(
+                select(Item.external_id).where(
+                    Item.source == yt_source, Item.external_id.in_(ext_ids)
+                )
+            )
+        )
+        new_chunks = [
+            (c, eid) for c, eid in zip(chunks, ext_ids, strict=True) if eid not in existing_ids
+        ]
+        if new_chunks:
+            vecs = embed([c.text for c, _ in new_chunks])
+            for (c, eid), vec in zip(new_chunks, vecs, strict=True):
+                db.add(
+                    Item(
+                        type="note_chunk",
+                        title=f"YouTube {video_id} (part {c.chunk_index + 1})",
+                        content=c.text,
+                        source=yt_source,
+                        external_id=eid,
+                        page=c.chunk_index + 1,
+                        embedding=vec,
+                    )
+                )
+
     summary = None
     if payload.summarize and cleaned:
         summary = llm_chat(
@@ -215,6 +261,24 @@ def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptO
             ),
             temperature=0.2,
         )
+
+    if cached is None:
+        db.add(
+            Item(
+                type="note_chunk",
+                title=f"YouTube {video_id}",
+                content=cleaned[:12000],
+                answer=summary,
+                source="yt_summary",
+                external_id=video_id,
+            )
+        )
+    else:
+        cached.content = cleaned[:12000]
+        if summary:
+            cached.answer = summary
+
+    db.commit()
     return YouTubeTranscriptOut(
         video_id=video_id,
         transcript=cleaned[:12000],
