@@ -181,10 +181,17 @@ def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptO
 
         api = YouTubeTranscriptApi()
         if hasattr(api, "fetch"):
-            snippets = api.fetch(video_id)
+            try:
+                snippets = api.fetch(video_id, languages=["en", "en-IN", "en-US", "hi"])
+            except Exception:
+                tlist = api.list(video_id)
+                first = next(iter(tlist))
+                snippets = first.fetch()
             text = " ".join(getattr(s, "text", str(s)) for s in snippets)
         else:
-            snippets = YouTubeTranscriptApi.get_transcript(video_id)
+            snippets = YouTubeTranscriptApi.get_transcript(
+                video_id, languages=["en", "en-IN", "en-US", "hi"]
+            )
             text = " ".join(s["text"] for s in snippets)
     except Exception as exc:
         raise HTTPException(
@@ -198,10 +205,10 @@ def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptO
             [
                 {
                     "role": "user",
-                    "content": f"Summarize the key concepts and equations from this lecture transcript:\n\n{cleaned[:12000]}",
+                    "content": f"Summarize the key concepts and equations in clear English from this lecture transcript:\n\n{cleaned[:12000]}",
                 }
             ],
-            system="You are a concise study tutor. Summarize with bullet points and LaTeX ($...$) for any math.",
+            system="You are a concise study tutor. Summarize in clear English (even if the transcript is in Hindi/Hinglish) with bullet points and LaTeX ($...$) for any math.",
             temperature=0.2,
         )
     return YouTubeTranscriptOut(
