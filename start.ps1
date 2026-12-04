@@ -14,13 +14,13 @@ Write-Host "3/3 Starting FastAPI (8000) & Vite (5173)..." -ForegroundColor Cyan
 $backendJob = Start-Job -ScriptBlock {
     param($dir)
     Set-Location $dir
-    & "$dir\.venv\Scripts\uvicorn.exe" app.main:app --reload --port 8000
+    & "$dir\.venv\Scripts\uvicorn.exe" app.main:app --reload --port 8000 2>&1
 } -ArgumentList "$Root\backend"
 
 $frontendJob = Start-Job -ScriptBlock {
     param($dir)
     Set-Location $dir
-    npm run dev
+    npm run dev 2>&1
 } -ArgumentList "$Root\frontend"
 
 Write-Host ""
@@ -29,10 +29,11 @@ Write-Host "  Frontend: http://localhost:5173"
 Write-Host "  Backend:  http://localhost:8000/docs"
 Write-Host "Press Ctrl+C to stop both servers." -ForegroundColor Yellow
 
+$ErrorActionPreference = "Continue"
 try {
     while ($true) {
-        Receive-Job -Job $backendJob
-        Receive-Job -Job $frontendJob
+        Receive-Job -Job $backendJob -ErrorAction SilentlyContinue
+        Receive-Job -Job $frontendJob -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 500
     }
 } finally {
