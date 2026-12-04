@@ -88,9 +88,18 @@ export interface DashboardOut {
   streak_days: number;
   cf_rating: number;
   daily_minutes: number;
+  goal_cf_rating: number;
+  study_style: string;
   exam_dates: Record<string, string>;
   weak_topics: { topic_name: string; weakness: number; attempts: number }[];
   today_plan: PlanBlock[];
+}
+
+export interface LibrarySource {
+  source: string;
+  chunks: number;
+  topic_id: number | null;
+  summary: string | null;
 }
 
 export interface ToolCallTrace {

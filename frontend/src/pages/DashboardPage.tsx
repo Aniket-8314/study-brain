@@ -9,6 +9,8 @@ interface DashboardPageProps {
 export default function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [data, setData] = useState<DashboardOut | null>(null);
   const [dailyMins, setDailyMins] = useState(90);
+  const [goalRating, setGoalRating] = useState(1600);
+  const [studyStyle, setStudyStyle] = useState("concise with examples");
   const [examDates, setExamDates] = useState<Record<string, string>>({});
   const [examTopic, setExamTopic] = useState("");
   const [examDate, setExamDate] = useState("");
@@ -21,6 +23,8 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
       const d = await apiFetch<DashboardOut>("/dashboard");
       setData(d);
       setDailyMins(d.daily_minutes);
+      setGoalRating(d.goal_cf_rating);
+      setStudyStyle(d.study_style);
       setExamDates(d.exam_dates);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load dashboard");
@@ -31,14 +35,24 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
     loadDashboard();
   }, []);
 
-  async function savePreferences(nextMins: number, nextExams: Record<string, string>) {
+  async function savePreferences(
+    nextMins: number,
+    nextExams: Record<string, string>,
+    nextGoal = goalRating,
+    nextStyle = studyStyle
+  ) {
     setPrefSaved(null);
     try {
       await apiFetch("/dashboard/preferences", {
         method: "POST",
-        body: JSON.stringify({ daily_minutes: nextMins, exam_dates: nextExams }),
+        body: JSON.stringify({
+          daily_minutes: nextMins,
+          goal_cf_rating: nextGoal,
+          study_style: nextStyle,
+          exam_dates: nextExams,
+        }),
       });
-      setPrefSaved("Updated planner preferences.");
+      setPrefSaved("Updated personal goals & preferences.");
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save preferences");
@@ -204,23 +218,40 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
       <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-100">
-            Daily Goal & Exam Dates
+            Personal Goals, Study Style & Exam Dates
           </h2>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">Daily minutes:</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-400">Daily min:</span>
             <input
               type="number"
               min={15}
               max={600}
               value={dailyMins}
               onChange={(e) => setDailyMins(Number(e.target.value))}
+              className="w-16 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <span className="text-slate-400">Goal CF:</span>
+            <input
+              type="number"
+              min={800}
+              max={3500}
+              step={50}
+              value={goalRating}
+              onChange={(e) => setGoalRating(Number(e.target.value))}
               className="w-20 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <input
+              type="text"
+              value={studyStyle}
+              onChange={(e) => setStudyStyle(e.target.value)}
+              placeholder="Tutor style"
+              className="w-40 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-100"
             />
             <button
               onClick={() => savePreferences(dailyMins, examDates)}
               className="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white"
             >
-              Save Goal
+              Save Goals
             </button>
           </div>
         </div>

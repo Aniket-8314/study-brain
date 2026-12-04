@@ -37,6 +37,8 @@ class DashboardOut(BaseModel):
     streak_days: int
     cf_rating: int
     daily_minutes: int
+    goal_cf_rating: int
+    study_style: str
     exam_dates: dict[str, str]
     weak_topics: list[WeakTopicSummary]
     today_plan: list[PlanBlockOut]
@@ -44,6 +46,8 @@ class DashboardOut(BaseModel):
 
 class PreferencesIn(BaseModel):
     daily_minutes: int = Field(ge=15, le=600)
+    goal_cf_rating: int = Field(default=1600, ge=800, le=3500)
+    study_style: str = "concise with examples"
     exam_dates: dict[str, str] = Field(default_factory=dict)
 
 
@@ -82,6 +86,18 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         if exam_pref and isinstance(exam_pref.value, dict)
         else {}
     )
+    goal_pref = db.get(Preference, "goal_cf_rating")
+    goal_cf_rating = (
+        int(goal_pref.value)
+        if goal_pref and isinstance(goal_pref.value, int)
+        else 1600
+    )
+    style_pref = db.get(Preference, "study_style")
+    study_style = (
+        str(style_pref.value)
+        if style_pref and style_pref.value
+        else "concise with examples"
+    )
 
     weak = get_weak_topics(db, domain="cp", your_rating=rating, limit=5, now=now)
     plan = build_daily_plan(db, daily_minutes=daily_minutes, now=now)
@@ -91,6 +107,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         streak_days=streak,
         cf_rating=rating,
         daily_minutes=daily_minutes,
+        goal_cf_rating=goal_cf_rating,
+        study_style=study_style,
         exam_dates=exam_dates,
         weak_topics=[
             WeakTopicSummary(
@@ -112,9 +130,11 @@ def update_preferences(
     payload: PreferencesIn,
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Update daily_minutes and exam_dates used by the daily planner."""
+    """Update daily_minutes, goal_cf_rating, study_style, and exam_dates."""
     for key, val in (
         ("daily_minutes", payload.daily_minutes),
+        ("goal_cf_rating", payload.goal_cf_rating),
+        ("study_style", payload.study_style),
         ("exam_dates", payload.exam_dates),
     ):
         pref = db.get(Preference, key)
@@ -123,4 +143,9 @@ def update_preferences(
         else:
             pref.value = val
     db.commit()
-    return {"daily_minutes": payload.daily_minutes, "exam_dates": payload.exam_dates}
+    return {
+        "daily_minutes": payload.daily_minutes,
+        "goal_cf_rating": payload.goal_cf_rating,
+        "study_style": payload.study_style,
+        "exam_dates": payload.exam_dates,
+    }

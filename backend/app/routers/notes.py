@@ -2,7 +2,7 @@ import re
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import verify_token
@@ -190,6 +190,76 @@ def ask_notes(
         temperature=0.1,
     )
     return NoteAskOut(answer=answer, citations=chunks)
+
+
+class LibrarySourceOut(BaseModel):
+    source: str
+    chunks: int
+    topic_id: int | None = None
+    summary: str | None = None
+
+
+@router.get("/library", response_model=list[LibrarySourceOut])
+def list_notes_library(db: Session = Depends(get_db)) -> list[LibrarySourceOut]:
+    """List all uploaded PDFs, imported AI notes, and YouTube summaries."""
+    rows = db.execute(
+        select(
+            Item.source,
+            func.count(Item.id).label("cnt"),
+            func.max(Item.topic_id).label("tid"),
+            func.max(Item.answer).label("summary"),
+        )
+        .where(Item.type == "note_chunk", Item.source.is_not(None))
+        .group_by(Item.source)
+        .order_by(func.max(Item.created_at).desc())
+    ).all()
+    return [
+        LibrarySourceOut(
+            source=src,
+            chunks=int(cnt),
+            topic_id=tid,
+            summary=summary,
+        )
+        for src, cnt, tid, summary in rows
+    ]
+
+
+@router.get("/source", response_model=list[NoteChunkOut])
+def get_note_source(
+    source: str = Query(min_length=1),
+    db: Session = Depends(get_db),
+) -> list[NoteChunkOut]:
+    """Return all chunks for a saved source in page/part order."""
+    items = db.scalars(
+        select(Item)
+        .where(Item.type == "note_chunk", Item.source == source)
+        .order_by(Item.page.asc().nullsfirst(), Item.id.asc())
+    ).all()
+    return [
+        NoteChunkOut(
+            id=it.id,
+            title=it.title,
+            content=it.answer or it.content,
+            source=it.source,
+            page=it.page,
+            topic_id=it.topic_id,
+            score=None,
+        )
+        for it in items
+    ]
+
+
+@router.delete("/source")
+def delete_note_source(
+    source: str = Query(min_length=1),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """Delete all note chunks belonging to a source."""
+    res = db.execute(
+        delete(Item).where(Item.type == "note_chunk", Item.source == source)
+    )
+    db.commit()
+    return {"deleted": res.rowcount or 0}
 
 
 _YT_ID_RE = re.compile(

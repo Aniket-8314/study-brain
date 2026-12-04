@@ -1,6 +1,12 @@
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
-import type { Flashcard, NoteAskOut, NoteChunk, NoteUploadOut } from "../api/types";
+import type {
+  Flashcard,
+  LibrarySource,
+  NoteAskOut,
+  NoteChunk,
+  NoteUploadOut,
+} from "../api/types";
 import MarkdownMath from "../components/MarkdownMath";
 
 export default function NotesPage() {
@@ -23,8 +29,53 @@ export default function NotesPage() {
   const [importText, setImportText] = useState("");
   const [importing, setImporting] = useState(false);
   const [copiedCtx, setCopiedCtx] = useState(false);
+  const [library, setLibrary] = useState<LibrarySource[]>([]);
+  const [viewingSource, setViewingSource] = useState<string | null>(null);
+  const [sourceChunks, setSourceChunks] = useState<NoteChunk[]>([]);
   const [error, setError] = useState<string | null>(null);
   const sliderRef = useRef<HTMLDivElement | null>(null);
+
+  async function loadLibrary() {
+    try {
+      const list = await apiFetch<LibrarySource[]>("/notes/library");
+      setLibrary(list);
+    } catch {
+      // ignore if key not set yet
+    }
+  }
+
+  useEffect(() => {
+    loadLibrary();
+  }, []);
+
+  async function openSource(src: string) {
+    setError(null);
+    try {
+      const list = await apiFetch<NoteChunk[]>(
+        `/notes/source?source=${encodeURIComponent(src)}`
+      );
+      setViewingSource(src);
+      setSourceChunks(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load note");
+    }
+  }
+
+  async function deleteSource(src: string) {
+    setError(null);
+    try {
+      await apiFetch(`/notes/source?source=${encodeURIComponent(src)}`, {
+        method: "DELETE",
+      });
+      if (viewingSource === src) {
+        setViewingSource(null);
+        setSourceChunks([]);
+      }
+      await loadLibrary();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed");
+    }
+  }
 
   function slideChunks(dir: -1 | 1) {
     if (!sliderRef.current) return;
@@ -49,6 +100,7 @@ export default function NotesPage() {
         body: form,
       });
       setUploadStatus(`Uploaded ${res.filename}: ${res.chunks_created} chunks indexed.`);
+      await loadLibrary();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -129,6 +181,7 @@ export default function NotesPage() {
       setUploadStatus(`Imported ${res.filename}: ${res.chunks_created} chunks indexed.`);
       setImportTitle("");
       setImportText("");
+      await loadLibrary();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import failed");
     } finally {
@@ -391,6 +444,93 @@ export default function NotesPage() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Saved Notes Library ("See It Again") */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-100">
+            Saved Notes Library ({library.length})
+          </h2>
+          <button
+            type="button"
+            onClick={loadLibrary}
+            className="text-xs text-indigo-300 hover:underline"
+          >
+            Refresh
+          </button>
+        </div>
+
+        {library.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {library.map((item) => (
+              <div
+                key={item.source}
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                  viewingSource === item.source
+                    ? "border-indigo-500 bg-indigo-600/20 text-indigo-200"
+                    : "border-slate-800 bg-slate-950/60 text-slate-300"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => openSource(item.source)}
+                  className="hover:text-white font-medium"
+                >
+                  {item.source} ({item.chunks})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteSource(item.source)}
+                  className="text-slate-500 hover:text-rose-400"
+                  title="Delete"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400">
+            No saved PDFs, AI notes, or YouTube summaries yet.
+          </p>
+        )}
+
+        {viewingSource && sourceChunks.length > 0 && (
+          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3 max-h-96 overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <span className="text-xs font-semibold text-indigo-300">
+                Viewing: {viewingSource}
+              </span>
+              <button
+                type="button"
+                onClick={() => setViewingSource(null)}
+                className="text-xs text-slate-400 hover:text-slate-200"
+              >
+                Close
+              </button>
+            </div>
+            {sourceChunks.map((c) => (
+              <div key={c.id} className="space-y-1 border-b border-slate-800/60 pb-3 last:border-0">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-500">
+                    Part / Page {c.page ?? "?"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleMakeCards(c.id)}
+                    className="px-2 py-0.5 rounded bg-indigo-600/80 hover:bg-indigo-500 text-[11px] text-white"
+                  >
+                    Generate Flashcards
+                  </button>
+                </div>
+                <div className="text-sm text-slate-200">
+                  <MarkdownMath content={c.content} />
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>
