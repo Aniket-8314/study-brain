@@ -205,10 +205,14 @@ def fetch_youtube_transcript(payload: YouTubeTranscriptIn) -> YouTubeTranscriptO
             [
                 {
                     "role": "user",
-                    "content": f"Summarize the key concepts and equations in clear English from this lecture transcript:\n\n{cleaned[:12000]}",
+                    "content": f"Summarize the key concepts from this lecture transcript in clear English:\n\n{cleaned[:12000]}",
                 }
             ],
-            system="You are a concise study tutor. Summarize in clear English (even if the transcript is in Hindi/Hinglish) with bullet points and LaTeX ($...$) for any math.",
+            system=(
+                "You are a concise study tutor. Summarize in clear English (even if the transcript is in Hindi/Hinglish) "
+                "using clean headings and bullet points. Only use LaTeX ($...$ / $$...$$) if the lecture actually contains "
+                "mathematical equations—never invent formulas for purely conceptual topics."
+            ),
             temperature=0.2,
         )
     return YouTubeTranscriptOut(

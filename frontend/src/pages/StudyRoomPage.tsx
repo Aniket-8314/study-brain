@@ -106,6 +106,7 @@ export default function StudyRoomPage({
 
   const [topic, setTopic] = useState(currentTab.title);
   const [notes, setNotes] = useState("");
+  const [previewNotes, setPreviewNotes] = useState(false);
   const [minutes, setMinutes] = useState(25);
   const [feynmanFeedback, setFeynmanFeedback] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -223,6 +224,7 @@ export default function StudyRoomPage({
         }
       );
       setNotes(res.summary || res.transcript);
+      setPreviewNotes(true);
       setNotice("Fetched YouTube transcript summary into your study pad!");
     } catch (err) {
       setError(
@@ -523,13 +525,32 @@ export default function StudyRoomPage({
             />
           </div>
 
-          <textarea
-            rows={8}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Write what you learned in your own words (active recall), or paste key points from the video/article..."
-            className="w-full px-3 py-2 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100 leading-relaxed"
-          />
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-slate-400">
+              {previewNotes ? "Rendered View (Markdown + KaTeX)" : "Edit Mode"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewNotes((p) => !p)}
+              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-indigo-300"
+            >
+              {previewNotes ? "Edit Notes" : "Preview (KaTeX)"}
+            </button>
+          </div>
+
+          {previewNotes ? (
+            <div className="w-full max-h-64 overflow-y-auto rounded-md border border-slate-700 bg-slate-950/70 p-3 text-xs text-slate-200">
+              <MarkdownMath content={notes || "_No notes yet._"} />
+            </div>
+          ) : (
+            <textarea
+              rows={8}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Write what you learned in your own words (active recall), or paste key points from the video/article..."
+              className="w-full px-3 py-2 text-xs rounded-md bg-slate-800 border border-slate-700 text-slate-100 leading-relaxed"
+            />
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button
