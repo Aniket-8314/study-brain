@@ -108,6 +108,50 @@ async def upload_pdf(
     )
 
 
+class NoteImportTextIn(BaseModel):
+    title: str = Field(min_length=1)
+    content: str = Field(min_length=10)
+    source: str = "ai_note"
+    topic_name: str | None = None
+    domain: str = "ml"
+
+
+@router.post("/import-text", response_model=NoteUploadOut)
+def import_text_note(
+    payload: NoteImportTextIn,
+    db: Session = Depends(get_db),
+) -> NoteUploadOut:
+    """Chunk, embed, and index pasted Markdown or ChatGPT/Claude/Gemini notes."""
+    title = payload.title.strip()
+    src = f"{payload.source.strip()}:{title}"
+    resolved_topic_id = _resolve_topic_id(db, None, payload.topic_name, payload.domain)
+
+    chunks = chunk_pages([(1, payload.content.strip())], chunk_size=400, overlap=40)
+    if not chunks:
+        return NoteUploadOut(filename=src, chunks_created=0, topic_id=resolved_topic_id)
+
+    vecs = embed([c.text for c in chunks])
+    for c, vec in zip(chunks, vecs, strict=True):
+        db.add(
+            Item(
+                type="note_chunk",
+                topic_id=resolved_topic_id,
+                title=f"{title} (part {c.chunk_index + 1})",
+                content=c.text,
+                source=src,
+                external_id=f"{src}:c{c.chunk_index}",
+                page=c.chunk_index + 1,
+                embedding=vec,
+            )
+        )
+    db.commit()
+    return NoteUploadOut(
+        filename=src,
+        chunks_created=len(chunks),
+        topic_id=resolved_topic_id,
+    )
+
+
 @router.get("/search", response_model=list[NoteChunkOut])
 def search_notes(
     q: str = Query(min_length=1),

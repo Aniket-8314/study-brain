@@ -72,3 +72,40 @@ def test_notes_upload_rejects_non_pdf(monkeypatch):
         assert resp.status_code == 400
     finally:
         app.dependency_overrides.clear()
+
+
+def test_notes_import_text_chunks_and_embeds(monkeypatch):
+    monkeypatch.setattr(settings, "api_key", "test-key")
+
+    class FakeDB:
+        def __init__(self):
+            self.added = []
+            self.committed = False
+
+        def add(self, obj):
+            self.added.append(obj)
+
+        def commit(self):
+            self.committed = True
+
+    fake_db = FakeDB()
+    app.dependency_overrides[get_db] = lambda: fake_db
+    monkeypatch.setattr("app.routers.notes._resolve_topic_id", lambda *a: None)
+    monkeypatch.setattr("app.routers.notes.embed", lambda texts: [[0.1] * 384 for _ in texts])
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/notes/import-text",
+            headers={"X-API-Key": "test-key"},
+            json={
+                "title": "Transformer Attention",
+                "content": "Scaled dot-product attention computes softmax(QK^T / sqrt(d_k)) V.",
+                "source": "claude",
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["chunks_created"] == 1
+        assert fake_db.committed is True
+        assert fake_db.added[0].source == "claude:Transformer Attention"
+    finally:
+        app.dependency_overrides.clear()

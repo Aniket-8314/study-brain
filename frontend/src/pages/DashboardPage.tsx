@@ -13,6 +13,7 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [examTopic, setExamTopic] = useState("");
   const [examDate, setExamDate] = useState("");
   const [prefSaved, setPrefSaved] = useState<string | null>(null);
+  const [copiedProfile, setCopiedProfile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function loadDashboard() {
@@ -110,9 +111,29 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
       {/* Today's Plan + Weak Topics */}
       <div className="grid md:grid-cols-2 gap-6">
         <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-          <h2 className="text-base font-semibold text-slate-100 mb-3">
-            Today's Study Plan
-          </h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-semibold text-slate-100">
+              Today's Study Plan
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                const weakStr = data.weak_topics
+                  .map((w) => `${w.topic_name} (${(w.weakness * 100).toFixed(0)}%)`)
+                  .join(", ");
+                const planStr = data.today_plan
+                  .map((b) => `- ${b.title} (${b.minutes}m): ${b.detail}`)
+                  .join("\n");
+                const txt = `My Study + CP Context:\n- CF Rating: ${data.cf_rating}\n- Streak: ${data.streak_days}d\n- Weak CP Topics: ${weakStr || "none yet"}\n- Today's Plan (${data.daily_minutes}m):\n${planStr}`;
+                navigator.clipboard.writeText(txt);
+                setCopiedProfile(true);
+                setTimeout(() => setCopiedProfile(false), 2000);
+              }}
+              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-indigo-300"
+            >
+              {copiedProfile ? "Copied!" : "Copy Context for Claude/GPT"}
+            </button>
+          </div>
           <div className="space-y-3">
             {data.today_plan.map((block, i) => {
               const target =

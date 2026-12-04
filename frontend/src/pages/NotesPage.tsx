@@ -18,6 +18,11 @@ export default function NotesPage() {
   const [chunks, setChunks] = useState<NoteChunk[]>([]);
   const [searching, setSearching] = useState(false);
   const [cardNotice, setCardNotice] = useState<Record<number, string>>({});
+  const [importTitle, setImportTitle] = useState("");
+  const [importSource, setImportSource] = useState<"chatgpt" | "claude" | "gemini" | "markdown">("chatgpt");
+  const [importText, setImportText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [copiedCtx, setCopiedCtx] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sliderRef = useRef<HTMLDivElement | null>(null);
 
@@ -104,6 +109,44 @@ export default function NotesPage() {
     }
   }
 
+  async function handleImportText(e: FormEvent) {
+    e.preventDefault();
+    if (!importTitle.trim() || !importText.trim()) return;
+    setError(null);
+    setUploadStatus(null);
+    setImporting(true);
+    try {
+      const res = await apiFetch<NoteUploadOut>("/notes/import-text", {
+        method: "POST",
+        body: JSON.stringify({
+          title: importTitle.trim(),
+          content: importText.trim(),
+          source: importSource,
+          topic_name: topicName.trim() || null,
+          domain,
+        }),
+      });
+      setUploadStatus(`Imported ${res.filename}: ${res.chunks_created} chunks indexed.`);
+      setImportTitle("");
+      setImportText("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function handleCopyContext() {
+    if (!askResult) return;
+    const ctx = askResult.citations
+      .map((c) => `[${c.source ?? "note"} p.${c.page ?? "?"}]\n${c.content}`)
+      .join("\n\n---\n\n");
+    const prompt = `Here are excerpts from my study notes:\n\n${ctx}\n\nMy question: ${question}`;
+    navigator.clipboard.writeText(prompt);
+    setCopiedCtx(true);
+    setTimeout(() => setCopiedCtx(false), 2000);
+  }
+
   return (
     <div className="space-y-6">
       {error && (
@@ -161,6 +204,48 @@ export default function NotesPage() {
         )}
       </section>
 
+      {/* Import AI Chat / Markdown Note */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+        <h2 className="text-base font-semibold text-slate-100 mb-3">
+          Import ChatGPT / Claude / Gemini Note
+        </h2>
+        <form onSubmit={handleImportText} className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={importSource}
+              onChange={(e) => setImportSource(e.target.value as typeof importSource)}
+              className="px-3 py-1.5 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            >
+              <option value="chatgpt">ChatGPT</option>
+              <option value="claude">Claude</option>
+              <option value="gemini">Gemini</option>
+              <option value="markdown">Markdown</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Note title (e.g. Transformer Self-Attention)"
+              value={importTitle}
+              onChange={(e) => setImportTitle(e.target.value)}
+              className="flex-1 min-w-52 px-3 py-1.5 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+            />
+            <button
+              type="submit"
+              disabled={importing || !importTitle.trim() || !importText.trim()}
+              className="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-medium text-white"
+            >
+              {importing ? "Indexing..." : "Index into Brain"}
+            </button>
+          </div>
+          <textarea
+            rows={4}
+            placeholder="Paste an explanation, derivation, or summary from ChatGPT, Claude, or Gemini..."
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            className="w-full px-3 py-2 text-sm rounded-md bg-slate-800 border border-slate-700 text-slate-100"
+          />
+        </form>
+      </section>
+
       {/* Ask Notes (RAG) */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
         <h2 className="text-base font-semibold text-slate-100 mb-3">
@@ -190,9 +275,18 @@ export default function NotesPage() {
             </div>
             {askResult.citations.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                  Sources
-                </p>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                    Sources
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyContext}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-indigo-300"
+                  >
+                    {copiedCtx ? "Copied!" : "Copy Context for Claude/GPT"}
+                  </button>
+                </div>
                 {askResult.citations.map((c) => (
                   <details
                     key={c.id}
