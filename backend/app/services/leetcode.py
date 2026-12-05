@@ -5,7 +5,8 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.core import Attempt, Item, ItemTopic, Preference, Topic
+from app.models.core import Attempt, Item, ItemTopic, Mistake, Preference, Topic
+from app.services.weakness import get_weak_topics
 
 LC_GRAPHQL_URL = "https://leetcode.com/graphql"
 
@@ -57,6 +58,84 @@ query userProfile($username: String!) {
   }
 }
 """
+
+_TAG_PROBLEMS_QUERY = """
+query problemsetQuestionList($categorySlug: String, $limit: Int, $skip: Int, $filters: QuestionListFilterInput) {
+  problemsetQuestionList: questionList(
+    categorySlug: $categorySlug
+    limit: $limit
+    skip: $skip
+    filters: $filters
+  ) {
+    questions: data {
+      title
+      titleSlug
+      difficulty
+      paidOnly: isPaidOnly
+    }
+  }
+}
+"""
+
+_CORE_LC_TOPICS: list[tuple[str, str]] = [
+    ("dynamic programming", "dynamic-programming"),
+    ("binary search", "binary-search"),
+    ("sliding window", "sliding-window"),
+    ("two pointers", "two-pointers"),
+    ("graph", "graph"),
+    ("tree", "tree"),
+    ("backtracking", "backtracking"),
+    ("greedy", "greedy"),
+    ("heap (priority queue)", "heap-priority-queue"),
+    ("monotonic stack", "monotonic-stack"),
+]
+
+_FALLBACK_BY_TAG: dict[str, list[tuple[str, str, str]]] = {
+    "dynamic-programming": [
+        ("House Robber", "house-robber", "Medium"),
+        ("Coin Change", "coin-change", "Medium"),
+        ("Longest Increasing Subsequence", "longest-increasing-subsequence", "Medium"),
+    ],
+    "binary-search": [
+        ("Koko Eating Bananas", "koko-eating-bananas", "Medium"),
+        ("Search in Rotated Sorted Array", "search-in-rotated-sorted-array", "Medium"),
+        ("Find Minimum in Rotated Sorted Array", "find-minimum-in-rotated-sorted-array", "Medium"),
+    ],
+    "sliding-window": [
+        ("Longest Substring Without Repeating Characters", "longest-substring-without-repeating-characters", "Medium"),
+        ("Minimum Window Substring", "minimum-window-substring", "Hard"),
+        ("Permutation in String", "permutation-in-string", "Medium"),
+    ],
+    "two-pointers": [
+        ("3Sum", "3sum", "Medium"),
+        ("Container With Most Water", "container-with-most-water", "Medium"),
+    ],
+    "graph": [
+        ("Number of Islands", "number-of-islands", "Medium"),
+        ("Course Schedule", "course-schedule", "Medium"),
+        ("Rotting Oranges", "rotting-oranges", "Medium"),
+    ],
+    "tree": [
+        ("Lowest Common Ancestor of a Binary Tree", "lowest-common-ancestor-of-a-binary-tree", "Medium"),
+        ("Binary Tree Level Order Traversal", "binary-tree-level-order-traversal", "Medium"),
+    ],
+    "backtracking": [
+        ("Subsets", "subsets", "Medium"),
+        ("Combination Sum", "combination-sum", "Medium"),
+    ],
+    "greedy": [
+        ("Jump Game", "jump-game", "Medium"),
+        ("Gas Station", "gas-station", "Medium"),
+    ],
+    "heap-priority-queue": [
+        ("Kth Largest Element in an Array", "kth-largest-element-in-an-array", "Medium"),
+        ("Task Scheduler", "task-scheduler", "Medium"),
+    ],
+    "monotonic-stack": [
+        ("Daily Temperatures", "daily-temperatures", "Medium"),
+        ("Largest Rectangle in Histogram", "largest-rectangle-in-histogram", "Hard"),
+    ],
+}
 
 
 class LeetCodeError(RuntimeError):
@@ -326,3 +405,131 @@ def get_leetcode_analytics(db: Session, *, limit: int = 15) -> dict[str, Any]:
             for it in recent_items
         ],
     }
+
+
+def _topic_to_lc_slug(name: str) -> str:
+    return name.strip().lower().replace("(", "").replace(")", "").replace(" ", "-")
+
+
+def recommend_leetcode_problems(
+    db: Session,
+    *,
+    limit: int = 6,
+    client: httpx.Client | None = None,
+) -> list[dict[str, Any]]:
+    """Recommend unsolved LeetCode problems from mistake/weak topics and least-covered topics."""
+    solved_slugs = set(
+        db.scalars(
+            select(Item.external_id)
+            .join(Attempt, Attempt.item_id == Item.id)
+            .where(Item.source == "leetcode", Attempt.verdict == "OK")
+        )
+    )
+
+    # 1. Topics with mistakes or high weakness
+    mistake_topics = db.execute(
+        select(Topic.name, func.count(Mistake.id))
+        .join(ItemTopic, ItemTopic.topic_id == Topic.id)
+        .join(Mistake, Mistake.item_id == ItemTopic.item_id)
+        .group_by(Topic.name)
+        .order_by(func.count(Mistake.id).desc())
+        .limit(3)
+    ).all()
+
+    weak = get_weak_topics(db, domain="cp", limit=4)
+
+    # 2. Least covered core LeetCode topics
+    lc_counts = dict(
+        db.execute(
+            select(Topic.name, func.count(ItemTopic.item_id))
+            .join(ItemTopic, ItemTopic.topic_id == Topic.id)
+            .join(Item, Item.id == ItemTopic.item_id)
+            .where(Item.source == "leetcode")
+            .group_by(Topic.name)
+        ).all()
+    )
+
+    targets: list[tuple[str, str, str]] = []  # (display_name, lc_tag_slug, reason)
+    seen_slugs: set[str] = set()
+
+    for name, cnt in mistake_topics:
+        slug = _topic_to_lc_slug(name)
+        if slug not in seen_slugs:
+            seen_slugs.add(slug)
+            targets.append((name, slug, f"{cnt} logged mistake(s)"))
+
+    for w in weak:
+        if w.weakness >= 0.52:
+            slug = _topic_to_lc_slug(w.topic_name)
+            if slug not in seen_slugs:
+                seen_slugs.add(slug)
+                targets.append((w.topic_name, slug, f"weakness {w.weakness:.2f}"))
+
+    least_covered = sorted(
+        _CORE_LC_TOPICS,
+        key=lambda pair: lc_counts.get(pair[0], 0),
+    )
+    for display, slug in least_covered:
+        if slug not in seen_slugs:
+            seen_slugs.add(slug)
+            cnt = lc_counts.get(display, 0)
+            targets.append((display, slug, f"less covered ({cnt} solved)"))
+        if len(targets) >= 4:
+            break
+
+    recs: list[dict[str, Any]] = []
+    seen_prob_slugs = set(solved_slugs)
+    own = client is None
+    http = client or httpx.Client(timeout=12.0)
+
+    try:
+        for display, tag_slug, reason in targets[:4]:
+            if len(recs) >= limit:
+                break
+            candidates: list[tuple[str, str, str]] = []
+            try:
+                q_data = _graphql(
+                    http,
+                    _TAG_PROBLEMS_QUERY,
+                    {
+                        "categorySlug": "",
+                        "limit": 12,
+                        "skip": 0,
+                        "filters": {"tags": [tag_slug]},
+                    },
+                )
+                questions = (q_data.get("problemsetQuestionList") or {}).get("questions") or []
+                for q in questions:
+                    if not q.get("paidOnly") and q.get("titleSlug"):
+                        candidates.append(
+                            (str(q["title"]), str(q["titleSlug"]), str(q.get("difficulty") or "Medium"))
+                        )
+            except Exception:
+                candidates = _FALLBACK_BY_TAG.get(tag_slug, [])
+
+            if not candidates:
+                candidates = _FALLBACK_BY_TAG.get(tag_slug, [])
+
+            added_for_tag = 0
+            for title, slug, diff in candidates:
+                if slug in seen_prob_slugs:
+                    continue
+                seen_prob_slugs.add(slug)
+                recs.append(
+                    {
+                        "title": title,
+                        "slug": slug,
+                        "difficulty": diff,
+                        "topic": display,
+                        "reason": reason,
+                        "url": leetcode_url(slug),
+                    }
+                )
+                added_for_tag += 1
+                if added_for_tag >= 2 or len(recs) >= limit:
+                    break
+    finally:
+        if own:
+            http.close()
+
+    return recs

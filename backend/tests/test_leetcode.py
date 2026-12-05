@@ -1,4 +1,5 @@
 from app.services.leetcode import (
+    _topic_to_lc_slug,
     difficulty_to_rating,
     leetcode_url,
     parse_profile_stats,
@@ -7,6 +8,7 @@ from app.services.leetcode import (
 
 def test_leetcode_helpers():
     assert leetcode_url("two-sum") == "https://leetcode.com/problems/two-sum/"
+    assert _topic_to_lc_slug("Heap (Priority Queue)") == "heap-priority-queue"
     assert difficulty_to_rating("Easy") == 1000
     assert difficulty_to_rating("Medium") == 1400
     assert difficulty_to_rating("Hard") == 1800

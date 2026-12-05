@@ -5,6 +5,7 @@ import type {
   CPSyncOut,
   CPWeaknessOut,
   LeetCodeAnalytics,
+  LeetCodeRec,
 } from "../api/types";
 
 const MISTAKE_CATEGORIES = [
@@ -38,6 +39,7 @@ export default function CPPage() {
   );
   const [lcSyncing, setLcSyncing] = useState(false);
   const [lcAnalytics, setLcAnalytics] = useState<LeetCodeAnalytics | null>(null);
+  const [lcRecs, setLcRecs] = useState<LeetCodeRec[]>([]);
   const [manualTitle, setManualTitle] = useState("");
   const [manualTags, setManualTags] = useState("dp, array");
   const [manualDiff, setManualDiff] = useState(1400);
@@ -64,18 +66,20 @@ export default function CPPage() {
 
   async function loadCPData() {
     try {
-      const [w, rec, fail, up, lc] = await Promise.all([
+      const [w, rec, fail, up, lc, lcr] = await Promise.all([
         apiFetch<CPWeaknessOut>("/cp/weakness"),
         apiFetch<CPProblem[]>("/cp/recommend"),
         apiFetch<CPProblem[]>("/cp/recent-failures?limit=8"),
         apiFetch<CPProblem[]>("/cp/upsolve?limit=10"),
         apiFetch<LeetCodeAnalytics>("/cp/leetcode/analytics"),
+        apiFetch<LeetCodeRec[]>("/cp/leetcode/recommend?limit=6"),
       ]);
       setWeaknessData(w);
       setRecommended(rec);
       setFailures(fail);
       setUpsolve(up);
       setLcAnalytics(lc);
+      setLcRecs(lcr);
       if (lc.username && !lcUsername) {
         setLcUsername(lc.username);
         localStorage.setItem("study_brain_lc_username", lc.username);
@@ -412,6 +416,40 @@ export default function CPPage() {
                   </span>
                 </a>
               ))}
+            </div>
+          )}
+
+          {lcRecs.length > 0 && (
+            <div className="pt-3 border-t border-slate-800 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                Recommended Next LeetCode Problems (Mistakes & Less-Covered Topics)
+              </h3>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {lcRecs.map((r) => (
+                  <a
+                    key={r.slug}
+                    href={r.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 hover:border-amber-500/60 flex flex-col justify-between gap-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-100 truncate">
+                        {r.title}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">
+                        {r.difficulty}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span className="truncate">
+                        {r.topic} · {r.reason}
+                      </span>
+                      <span className="text-amber-300 shrink-0 ml-1">Solve ↗</span>
+                    </div>
+                  </a>
+                ))}
+              </div>
             </div>
           )}
         </section>

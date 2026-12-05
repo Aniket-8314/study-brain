@@ -119,6 +119,15 @@ export interface LeetCodeAnalytics {
   }[];
 }
 
+export interface LeetCodeRec {
+  title: string;
+  slug: string;
+  difficulty: string;
+  topic: string;
+  reason: string;
+  url: string;
+}
+
 export interface ToolCallTrace {
   tool: string;
   args: Record<string, unknown>;

@@ -33,6 +33,7 @@ from app.services.leetcode import (
     get_leetcode_analytics,
     leetcode_url,
     log_manual_problem,
+    recommend_leetcode_problems,
     sync_leetcode_submissions,
 )
 from app.services.llm import generate_json
@@ -310,3 +311,12 @@ def leetcode_analytics(
 ) -> dict[str, object]:
     """Return LeetCode profile stats, top tags, and synced problems with URLs."""
     return get_leetcode_analytics(db, limit=limit)
+
+
+@router.get("/leetcode/recommend")
+def leetcode_recommend(
+    limit: int = Query(default=6, ge=1, le=15),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    """Recommend unsolved LeetCode problems based on mistakes and less-covered topics."""
+    return recommend_leetcode_problems(db, limit=limit)
