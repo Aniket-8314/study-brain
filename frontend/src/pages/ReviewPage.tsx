@@ -115,12 +115,12 @@ export default function ReviewPage() {
         </div>
       )}
 
-      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 shadow-lg shadow-black/20">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-semibold text-slate-100">
             Spaced Repetition Review
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">
             {loading
               ? "Loading..."
               : current
@@ -133,7 +133,7 @@ export default function ReviewPage() {
           <div className="space-y-4">
             <div
               onClick={() => setFlipped((f) => !f)}
-              className="cursor-pointer rounded-xl border border-slate-700 bg-slate-950/70 p-8 min-h-48 flex flex-col justify-center items-center text-center transition hover:border-indigo-500/60"
+              className="cursor-pointer rounded-2xl border border-slate-700/80 bg-gradient-to-b from-slate-950/90 to-slate-900/80 p-8 min-h-56 flex flex-col justify-center items-center text-center shadow-inner hover:border-indigo-500/60"
             >
               <span className="text-[11px] uppercase tracking-wider text-slate-500 mb-3">
                 {flipped ? "Answer (Back)" : "Prompt (Front) — click to flip"}

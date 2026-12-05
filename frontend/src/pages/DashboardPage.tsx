@@ -85,37 +85,43 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
     <div className="space-y-6">
       {/* KPI Cards */}
       <div className="grid sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-          <div className="text-xs text-slate-400">Due Flashcards</div>
-          <div className="mt-1 text-3xl font-bold text-indigo-400">
+        <div className="rounded-2xl border border-slate-800/80 bg-gradient-to-b from-slate-900/80 to-slate-950/80 p-5 shadow-lg shadow-black/20 hover:border-indigo-500/40">
+          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Due Flashcards
+          </div>
+          <div className="mt-2 text-4xl font-bold text-indigo-400">
             {data.due_flashcards}
           </div>
           <button
             onClick={() => onNavigate("Review")}
-            className="mt-2 text-xs text-indigo-300 hover:underline"
+            className="mt-3 text-xs font-medium text-indigo-300 hover:text-indigo-200"
           >
             Start review →
           </button>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-          <div className="text-xs text-slate-400">Active Streak</div>
-          <div className="mt-1 text-3xl font-bold text-emerald-400">
+        <div className="rounded-2xl border border-slate-800/80 bg-gradient-to-b from-slate-900/80 to-slate-950/80 p-5 shadow-lg shadow-black/20 hover:border-emerald-500/40">
+          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Active Streak
+          </div>
+          <div className="mt-2 text-4xl font-bold text-emerald-400">
             {data.streak_days}d
           </div>
-          <div className="mt-2 text-xs text-slate-500">
+          <div className="mt-3 text-xs text-slate-500">
             Reviews + CP + Study sessions
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-          <div className="text-xs text-slate-400">Codeforces Rating</div>
-          <div className="mt-1 text-3xl font-bold text-amber-400">
+        <div className="rounded-2xl border border-slate-800/80 bg-gradient-to-b from-slate-900/80 to-slate-950/80 p-5 shadow-lg shadow-black/20 hover:border-amber-500/40">
+          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Codeforces Rating
+          </div>
+          <div className="mt-2 text-4xl font-bold text-amber-400">
             {data.cf_rating}
           </div>
           <button
             onClick={() => onNavigate("CP")}
-            className="mt-2 text-xs text-amber-300 hover:underline"
+            className="mt-3 text-xs font-medium text-amber-300 hover:text-amber-200"
           >
             Open CP Brain →
           </button>
